@@ -20,3 +20,11 @@ export const ICONS: Record<string, string> = {
 export function iconSvg(name: keyof typeof ICONS): string {
   return ICONS[name] ?? '';
 }
+
+// M2:区域效果与背景
+Object.assign(ICONS, {
+  blur: `<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.8c2.6 3.1 4.2 5.2 4.2 7.2a4.2 4.2 0 1 1-8.4 0c0-2 1.6-4.1 4.2-7.2z"/></svg>`,
+  pixelate: `<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="10" y="3" width="5" height="5" rx="1"/><rect x="3" y="10" width="5" height="5" rx="1"/><rect x="10" y="10" width="5" height="5" rx="1"/></svg>`,
+  spotlight: `<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="9" cy="9" r="3.2"/><path d="M9 2v2.2M9 13.8V16M2 9h2.2M13.8 9H16"/></svg>`,
+  backdrop: `<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="2.5" width="10" height="10" rx="1.5"/><path d="M3 5.5v8A1.5 1.5 0 0 0 4.5 15h8"/></svg>`,
+});

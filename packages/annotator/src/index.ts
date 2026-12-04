@@ -16,6 +16,17 @@ export interface Size {
 }
 export interface Rect extends Point, Size {}
 
+/** 背景衬底样式(编辑器层提供预设;引擎只认这份结构) */
+export interface BgStyle {
+  /** null = 透明;否则两色(相同则视为纯色) */
+  colors: [string, string] | null;
+  /** 图像四周留白(文档单位) */
+  padding: number;
+  /** 图像圆角 */
+  radius: number;
+  shadow: boolean;
+}
+
 export type ShapeKind =
   | 'arrow'
   | 'rect'
@@ -24,7 +35,11 @@ export type ShapeKind =
   | 'pencil'
   | 'highlighter'
   | 'text'
-  | 'counter';
+  | 'counter'
+  /** 以下三种是"区域效果":blur/pixelate 作用于底图,spotlight 压暗区域外 */
+  | 'blur'
+  | 'pixelate'
+  | 'spotlight';
 
 export interface Shape {
   id: string;
@@ -52,6 +67,8 @@ export interface Doc {
   size: Size;
   /** 文档级裁剪(图像坐标系);null/缺省为不裁剪 */
   crop?: Rect | null;
+  /** 背景衬底(留白/圆角/阴影/渐变);null/缺省为无 */
+  background?: BgStyle | null;
   shapes: Shape[];
 }
 
@@ -75,7 +92,8 @@ export type Command =
   | { type: 'addShape'; shape: Shape; /** 插入位置;z 序还原用,缺省追加到顶层 */ index?: number }
   | { type: 'removeShape'; id: string }
   | { type: 'updateShape'; id: string; patch: Partial<Omit<Shape, 'id'>> }
-  | { type: 'setCrop'; /** null 表示取消裁剪 */ rect: Rect | null };
+  | { type: 'setCrop'; /** null 表示取消裁剪 */ rect: Rect | null }
+  | { type: 'setBackground'; background: BgStyle | null };
 
 export interface Applied {
   doc: Doc;
@@ -132,6 +150,12 @@ export function apply(doc: Doc, cmd: Command): Applied {
         doc: { ...doc, crop: cmd.rect },
         undo: { type: 'setCrop', rect: doc.crop ?? null },
       };
+
+    case 'setBackground':
+      return {
+        doc: { ...doc, background: cmd.background },
+        undo: { type: 'setBackground', background: doc.background ?? null },
+      };
   }
 }
 
@@ -150,5 +174,11 @@ export function normalizeRect(a: Point, b: Point): Rect {
   };
 }
 
-export { drawShape, outputSize, renderDoc, type Ctx2D, type RenderOptions } from './render';
+export {
+  drawShape,
+  outputSize,
+  renderDoc,
+  type Ctx2D,
+  type RenderOptions,
+} from './render';
 export { EditorStore } from './history';

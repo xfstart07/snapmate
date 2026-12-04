@@ -29,6 +29,9 @@ type Tool =
   | 'highlighter'
   | 'text'
   | 'counter'
+  | 'blur'
+  | 'pixelate'
+  | 'spotlight'
   | 'crop';
 
 const TOOLS: Array<{ id: Tool; icon: string; tip: string; key: string }> = [
@@ -40,6 +43,9 @@ const TOOLS: Array<{ id: Tool; icon: string; tip: string; key: string }> = [
   { id: 'highlighter', icon: 'highlighter', tip: '荧光笔', key: 'H' },
   { id: 'text', icon: 'text', tip: '文字', key: 'T' },
   { id: 'counter', icon: 'counter', tip: '计数器', key: 'C' },
+  { id: 'blur', icon: 'blur', tip: '模糊', key: 'B' },
+  { id: 'pixelate', icon: 'pixelate', tip: '像素化', key: 'I' },
+  { id: 'spotlight', icon: 'spotlight', tip: '聚光灯', key: 'S' },
 ];
 
 const PALETTE = [
@@ -63,6 +69,7 @@ const el = {
   textEntry: $<HTMLInputElement>('#textEntry'),
   toolbar: $('#toolbar'),
   toolOptions: $('#toolOptions'),
+  bgPanel: $('#bgPanel'),
   actions: $('#actions'),
   cropBar: $('#cropBar'),
   toast: $('#toast'),
@@ -147,8 +154,11 @@ function buildToolbar(): void {
   el.toolbar.appendChild(actionButton('redo', '重做 ⇧⌘Z', () => redo(), 'tb-redo'));
   el.toolbar.appendChild(sep());
   el.toolbar.appendChild(toolButton('crop', 'crop', '裁剪 X'));
+  const bgBtn = actionButton('backdrop', '背景', () => toggleBgPanel(), 'tb-bg');
+  el.toolbar.appendChild(bgBtn);
 
   buildToolOptions();
+  buildBgPanel();
   el.actions.innerHTML = '';
   el.actions.appendChild(
     actButton('copy', '复制 PNG', () => void doCopy(), 'act-copy'),
@@ -260,6 +270,64 @@ function updateUiState(): void {
   }
   el.canvas.dataset.tool = tool;
   el.toolOptions.hidden = tool === 'crop' || !store;
+  const activeBg = activeBgId();
+  for (const chip of el.bgPanel.querySelectorAll<HTMLButtonElement>('.bg-chip')) {
+    chip.classList.toggle('active', chip.id === `bg-${activeBg}`);
+  }
+}
+
+/* ---------- 背景衬底 ---------- */
+const BG_PRESETS: Array<{ id: string; label: string; colors: [string, string] | null }> = [
+  { id: 'none', label: '无背景', colors: null },
+  { id: 'white', label: '纯白', colors: ['#f5f5f7', '#f5f5f7'] },
+  { id: 'dark', label: '暗色', colors: ['#1d1d24', '#1d1d24'] },
+  { id: 'aurora', label: '极光', colors: ['#4d9fff', '#bf5af2'] },
+  { id: 'sunset', label: '日落', colors: ['#ff9f0a', '#ff453a'] },
+];
+
+let bgOpen = false;
+
+function toggleBgPanel(): void {
+  bgOpen = !bgOpen;
+  el.bgPanel.hidden = !bgOpen;
+}
+
+function buildBgPanel(): void {
+  el.bgPanel.innerHTML = '';
+  for (const p of BG_PRESETS) {
+    const chip = document.createElement('button');
+    chip.className = 'bg-chip';
+    chip.id = `bg-${p.id}`;
+    chip.dataset.tip = p.label;
+    chip.style.background = p.colors
+      ? p.colors[0] === p.colors[1]
+        ? p.colors[0]
+        : `linear-gradient(135deg, ${p.colors[0]}, ${p.colors[1]})`
+      : 'transparent';
+    chip.addEventListener('click', () => {
+      if (!store) return;
+      const doc = store.doc;
+      const pad = Math.round(doc.size.width / 24);
+      const radius = Math.max(8, Math.round(doc.size.width / 80));
+      store.commit({
+        type: 'setBackground',
+        background: p.colors
+          ? { colors: p.colors, padding: pad, radius, shadow: true }
+          : null,
+      });
+      requestRender();
+    });
+    el.bgPanel.appendChild(chip);
+  }
+}
+
+function activeBgId(): string | null {
+  const bg = store?.doc.background;
+  if (!bg?.colors) return null;
+  const preset = BG_PRESETS.find(
+    (p) => p.colors && p.colors[0] === bg.colors![0] && p.colors[1] === bg.colors![1],
+  );
+  return preset?.id ?? null;
 }
 
 /* ---------- 载入截图 ---------- */
@@ -567,6 +635,8 @@ function setTool(next: Tool): void {
   tool = next;
   if (tool !== 'crop') cancelCrop();
   closeTextEntry();
+  bgOpen = false;
+  el.bgPanel.hidden = true;
   requestRender();
 }
 
@@ -579,6 +649,9 @@ const TOOL_KEYS: Record<string, Tool> = {
   h: 'highlighter',
   t: 'text',
   c: 'counter',
+  b: 'blur',
+  i: 'pixelate',
+  s: 'spotlight',
   x: 'crop',
 };
 

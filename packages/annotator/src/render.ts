@@ -1,4 +1,13 @@
-import type { Doc, Point, Rect, Shape } from './index';
+import {
+  normalizeRect,
+  type BgStyle,
+  type Doc,
+  type Point,
+  type Rect,
+  type Shape,
+} from './index';
+
+export type { BgStyle };
 
 /**
  * 渲染层:预览与导出走同一条 renderDoc 路径(所见即所得)。
@@ -6,6 +15,7 @@ import type { Doc, Point, Rect, Shape } from './index';
  * 任何宿主提供一个满足此形状的 2D 上下文即可。
  */
 export interface Ctx2D {
+  canvas: { width: number; height: number };
   drawImage(
     image: unknown,
     sx: number,
@@ -22,6 +32,8 @@ export interface Ctx2D {
   lineTo(x: number, y: number): void;
   closePath(): void;
   rect(x: number, y: number, w: number, h: number): void;
+  strokeRect(x: number, y: number, w: number, h: number): void;
+  roundRect(x: number, y: number, w: number, h: number, radii: number): void;
   quadraticCurveTo(cx: number, cy: number, x: number, y: number): void;
   arc(x: number, y: number, radius: number, startAngle: number, endAngle: number): void;
   ellipse(
@@ -34,10 +46,18 @@ export interface Ctx2D {
     endAngle: number,
   ): void;
   stroke(): void;
-  fill(): void;
+  clip(): void;
+  fill(fillRule?: string): void;
   fillRect(x: number, y: number, w: number, h: number): void;
   fillText(text: string, x: number, y: number): void;
   measureText(text: string): { width: number };
+  setLineDash(segments: number[]): void;
+  createLinearGradient(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+  ): { addColorStop(offset: number, color: string): void };
   save(): void;
   restore(): void;
   translate(x: number, y: number): void;
@@ -46,6 +66,12 @@ export interface Ctx2D {
   lineWidth: number;
   globalAlpha: number;
   globalCompositeOperation: unknown;
+  /** Chromium 的 ctx.filter:模糊效果用('blur(Npx)') */
+  filter: unknown;
+  imageSmoothingEnabled: unknown;
+  shadowColor: unknown;
+  shadowBlur: number;
+  shadowOffsetY: number;
   font: unknown;
   textAlign: unknown;
   textBaseline: unknown;
@@ -56,16 +82,22 @@ export interface Ctx2D {
 export const DEFAULT_COLOR = '#ff453a';
 export const DEFAULT_STROKE_WIDTH = 3;
 export const TEXT_FONT_SIZE = 16;
-export const COUNTER_RADIUS = 12;
+export const SPOTLIGHT_DIM = 'rgba(8, 10, 14, 0.68)';
 
-function toPoints(s: Shape): Point[] {
-  return s.points;
+const EFFECT_KINDS = new Set<Shape['kind']>(['blur', 'pixelate', 'spotlight']);
+
+function isEffect(s: Shape): boolean {
+  return EFFECT_KINDS.has(s.kind);
+}
+
+function regionOf(s: Shape): Rect {
+  return normalizeRect(s.points[0], s.points[s.points.length - 1]);
 }
 
 /** 箭头头部:从终点往回的实心三角 */
-function arrowHead(a: Point, b: Point, ctx: Ctx2D): void {
+function arrowHead(a: Point, b: Point, lineWidth: number, ctx: Ctx2D): void {
   const angle = Math.atan2(b.y - a.y, b.x - a.x);
-  const head = Math.max(10, (ctx.lineWidth as number) * 4);
+  const head = Math.max(10, lineWidth * 4);
   const p1: Point = {
     x: b.x - head * Math.cos(angle - Math.PI / 7),
     y: b.y - head * Math.sin(angle - Math.PI / 7),
@@ -105,7 +137,7 @@ function strokeSmoothLine(ctx: Ctx2D, pts: Point[]): void {
 export function drawShape(ctx: Ctx2D, s: Shape): void {
   const color = s.color ?? DEFAULT_COLOR;
   const width = s.strokeWidth ?? DEFAULT_STROKE_WIDTH;
-  const pts = toPoints(s);
+  const pts = s.points;
   if (pts.length === 0) return;
 
   ctx.save();
@@ -115,31 +147,27 @@ export function drawShape(ctx: Ctx2D, s: Shape): void {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
+  // 区域效果的"草稿态"画虚线框;正式渲染走 drawEffect,不会到这里
+  if (isEffect(s)) {
+    const r = regionOf(s);
+    ctx.strokeStyle = '#4d9fff';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.strokeRect(r.x, r.y, r.width, r.height);
+    ctx.restore();
+    return;
+  }
+
   switch (s.kind) {
     case 'rect': {
-      const [a, b] = [pts[0], pts[pts.length - 1]];
-      ctx.beginPath();
-      ctx.rect(
-        Math.min(a.x, b.x),
-        Math.min(a.y, b.y),
-        Math.abs(b.x - a.x),
-        Math.abs(b.y - a.y),
-      );
-      ctx.stroke();
+      const r = regionOf(s);
+      ctx.strokeRect(r.x, r.y, r.width, r.height);
       break;
     }
     case 'ellipse': {
-      const [a, b] = [pts[0], pts[pts.length - 1]];
+      const r = regionOf(s);
       ctx.beginPath();
-      ctx.ellipse(
-        (a.x + b.x) / 2,
-        (a.y + b.y) / 2,
-        Math.abs(b.x - a.x) / 2,
-        Math.abs(b.y - a.y) / 2,
-        0,
-        0,
-        Math.PI * 2,
-      );
+      ctx.ellipse(r.x + r.width / 2, r.y + r.height / 2, r.width / 2, r.height / 2, 0, 0, Math.PI * 2);
       ctx.stroke();
       break;
     }
@@ -150,7 +178,7 @@ export function drawShape(ctx: Ctx2D, s: Shape): void {
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
       ctx.stroke();
-      if (s.kind === 'arrow') arrowHead(a, b, ctx);
+      if (s.kind === 'arrow') arrowHead(a, b, width, ctx);
       break;
     }
     case 'pencil':
@@ -186,15 +214,111 @@ export function drawShape(ctx: Ctx2D, s: Shape): void {
   ctx.restore();
 }
 
+/** 模糊/像素化:直接作用于底图的区域效果 */
+function drawEffect(
+  ctx: Ctx2D,
+  s: Shape,
+  img: unknown,
+  f: number,
+  doc: Doc,
+): void {
+  const r = regionOf(s);
+  if (r.width < 2 || r.height < 2) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(r.x, r.y, r.width, r.height);
+  ctx.clip();
+  if (s.kind === 'blur') {
+    const radius = Math.max(6, Math.round(doc.size.width / 120));
+    // 多画出区域边缘一圈,避免 clip 边缘采样发白
+    const m = radius * 2;
+    ctx.filter = `blur(${radius}px)`;
+    ctx.drawImage(
+      img,
+      (r.x - m) * f,
+      (r.y - m) * f,
+      (r.width + m * 2) * f,
+      (r.height + m * 2) * f,
+      r.x - m,
+      r.y - m,
+      r.width + m * 2,
+      r.height + m * 2,
+    );
+  } else {
+    // 像素化:缩小再放大(借主画布做中间面),平滑关掉出马赛克
+    const block = Math.max(10, Math.round(doc.size.width / 140));
+    const smallW = Math.max(1, Math.round(r.width / block));
+    const smallH = Math.max(1, Math.round(r.height / block));
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(img, r.x * f, r.y * f, r.width * f, r.height * f, r.x, r.y, smallW, smallH);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(ctx.canvas, r.x, r.y, smallW, smallH, r.x, r.y, r.width, r.height);
+  }
+  ctx.restore();
+}
+
+/** Spotlight:全图压暗,挖亮所有 spotlight 区域 */
+function drawSpotlightDim(ctx: Ctx2D, spots: Shape[], doc: Doc): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, doc.size.width, doc.size.height);
+  for (const s of spots) {
+    const r = regionOf(s);
+    ctx.rect(r.x, r.y, r.width, r.height);
+  }
+  ctx.fillStyle = SPOTLIGHT_DIM;
+  ctx.fill('evenodd');
+  ctx.restore();
+}
+
+/** 背景衬底:渐变/纯色圆角矩形 + 投影 */
+function drawBackdrop(ctx: Ctx2D, bg: BgStyle, w: number, h: number): void {
+  if (!bg.colors) return;
+  ctx.save();
+  if (bg.shadow) {
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+    ctx.shadowBlur = 40;
+    ctx.shadowOffsetY = 12;
+  }
+  ctx.beginPath();
+  ctx.roundRect(0, 0, w, h, Math.max(16, bg.radius + 10));
+  if (bg.colors[0] === bg.colors[1]) {
+    ctx.fillStyle = bg.colors[0];
+  } else {
+    const g = ctx.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, bg.colors[0]);
+    g.addColorStop(1, bg.colors[1]);
+    ctx.fillStyle = g;
+  }
+  ctx.fill();
+  ctx.restore();
+}
+
 export interface RenderOptions {
   /** 正在拖拽、尚未提交的形状 */
   draft?: Shape | null;
 }
 
+/** 底图像素/文档单位 的比例(位图与文档尺寸可能不同) */
+function imageScale(img: unknown, size: { width: number }): number {
+  const src = img as { width?: number; naturalWidth?: number } | undefined;
+  const pixelWidth = src?.naturalWidth ?? src?.width ?? size.width;
+  return size.width > 0 && pixelWidth > 0 ? pixelWidth / size.width : 1;
+}
+
+/** crop + 背景留白后的输出尺寸(导出画布尺寸) */
+export function outputSize(doc: Doc): { width: number; height: number } {
+  const base = doc.crop ?? {
+    width: doc.size.width,
+    height: doc.size.height,
+  };
+  const pad = doc.background?.padding ?? 0;
+  return { width: base.width + pad * 2, height: base.height + pad * 2 };
+}
+
 /**
- * 唯一渲染路径。ctx 的尺寸由调用方决定:
- * - 无 crop:整图尺寸
- * - 有 crop:crop 的尺寸(图像区域平移到 0,0,形状坐标系不变)
+ * 唯一渲染路径。ctx 的尺寸由调用方按 outputSize 决定。
+ * 层序:背景 → 底图(圆角裁剪)→ 模糊/像素化 → Spotlight 压暗 → 普通形状 → 草稿。
  */
 export function renderDoc(
   ctx: Ctx2D,
@@ -203,13 +327,30 @@ export function renderDoc(
   opts?: RenderOptions,
 ): void {
   const crop = doc.crop;
+  const baseW = crop ? crop.width : doc.size.width;
+  const baseH = crop ? crop.height : doc.size.height;
+  const bg = doc.background ?? null;
+  const pad = bg?.padding ?? 0;
+  const img = resolveImage(doc.imageKey);
+  const f = imageScale(img, doc.size);
+
   ctx.save();
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
+  ctx.filter = 'none';
 
-  const img = resolveImage(doc.imageKey);
+  if (bg) drawBackdrop(ctx, bg, baseW + pad * 2, baseH + pad * 2);
+
+  ctx.save();
+  ctx.translate(pad, pad);
+
+  // 底图与特效都在圆角裁剪内
+  if (bg && bg.radius > 0) {
+    ctx.beginPath();
+    ctx.roundRect(0, 0, baseW, baseH, bg.radius);
+    ctx.clip();
+  }
   if (crop) {
-    const f = imageScale(img, doc.size);
     ctx.drawImage(
       img,
       crop.x * f,
@@ -221,26 +362,26 @@ export function renderDoc(
       crop.width,
       crop.height,
     );
-    ctx.translate(-crop.x, -crop.y);
   } else {
-    ctx.drawImage(img, 0, 0, doc.size.width, doc.size.height, 0, 0, doc.size.width, doc.size.height);
+    ctx.drawImage(img, 0, 0, doc.size.width * f, doc.size.height * f, 0, 0, baseW, baseH);
   }
 
-  for (const s of doc.shapes) drawShape(ctx, s);
+  // 进入图像坐标系(形状/效果一律用原始图像坐标)
+  if (crop) ctx.translate(-crop.x, -crop.y);
+
+  for (const s of doc.shapes) {
+    if (s.kind === 'blur' || s.kind === 'pixelate') drawEffect(ctx, s, img, f, doc);
+  }
+  const spots = doc.shapes.filter((s) => s.kind === 'spotlight');
+  if (spots.length > 0) drawSpotlightDim(ctx, spots, doc);
+
+  for (const s of doc.shapes) {
+    if (!isEffect(s)) drawShape(ctx, s);
+  }
   if (opts?.draft) drawShape(ctx, opts.draft);
+
   ctx.restore();
-}
-
-/** 底图像素/文档单位 的比例(位图与文档尺寸可能不同) */
-function imageScale(img: unknown, size: { width: number }): number {
-  const src = img as { width?: number; naturalWidth?: number } | undefined;
-  const pixelWidth = src?.naturalWidth ?? src?.width ?? size.width;
-  return size.width > 0 && pixelWidth > 0 ? pixelWidth / size.width : 1;
-}
-
-/** crop 后的输出尺寸(导出画布尺寸) */
-export function outputSize(doc: Doc): { width: number; height: number } {
-  return doc.crop ? { width: doc.crop.width, height: doc.crop.height } : { ...doc.size };
+  ctx.restore();
 }
 
 export type { Rect };

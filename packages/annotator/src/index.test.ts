@@ -5,6 +5,7 @@ import {
   shapesEqual,
   EditorStore,
   normalizeRect,
+  outputSize,
   renderDoc,
   type Ctx2D,
   type Shape,
@@ -30,20 +31,26 @@ function mockCtx(): Ctx2D & { calls: string[] } {
   };
   return {
     calls,
+    canvas: { width: 100, height: 100 },
     drawImage: rec('drawImage'),
     beginPath: rec('beginPath'),
     moveTo: rec('moveTo'),
     lineTo: rec('lineTo'),
     closePath: rec('closePath'),
     rect: rec('rect'),
+    strokeRect: rec('strokeRect'),
+    roundRect: rec('roundRect'),
     quadraticCurveTo: rec('quadraticCurveTo'),
     arc: rec('arc'),
     ellipse: rec('ellipse'),
     stroke: rec('stroke'),
+    clip: rec('clip'),
     fill: rec('fill'),
     fillRect: rec('fillRect'),
     fillText: rec('fillText'),
     measureText: () => ({ width: 10 }),
+    setLineDash: rec('setLineDash'),
+    createLinearGradient: () => ({ addColorStop: () => {} }),
     save: rec('save'),
     restore: rec('restore'),
     translate: rec('translate'),
@@ -52,6 +59,11 @@ function mockCtx(): Ctx2D & { calls: string[] } {
     lineWidth: 1,
     globalAlpha: 1,
     globalCompositeOperation: 'source-over',
+    filter: 'none',
+    imageSmoothingEnabled: true,
+    shadowColor: '',
+    shadowBlur: 0,
+    shadowOffsetY: 0,
     font: '',
     textAlign: 'left',
     textBaseline: 'alphabetic',
@@ -205,11 +217,10 @@ describe('renderDoc', () => {
     const imageRef = { naturalWidth: 1600, width: 1600 };
     renderDoc(ctx, doc, () => imageRef);
 
-    expect(ctx.calls[0]).toBe('save');
-    expect(ctx.calls[1]).toBe('drawImage');
     expect(ctx.calls.filter((c) => c === 'save').length).toBe(
-      1 + doc.shapes.length,
+      2 + doc.shapes.length, // 外层 + 平移层 + 每个形状
     );
+    expect(ctx.calls.indexOf('drawImage')).toBeGreaterThan(0);
     expect(ctx.calls[ctx.calls.length - 1]).toBe('restore');
   });
 
@@ -221,10 +232,9 @@ describe('renderDoc', () => {
     const imageRef = { naturalWidth: 1600, width: 1600 };
     renderDoc(ctx, doc, () => imageRef);
 
-    const drawIdx = ctx.calls.indexOf('drawImage');
-    const transIdx = ctx.calls.indexOf('translate');
-    expect(drawIdx).toBeGreaterThanOrEqual(0);
-    expect(transIdx).toBe(drawIdx + 1);
+    // 底图按 crop 区域取样,坐标平移进入图像坐标系
+    expect(ctx.calls.filter((c) => c === 'translate').length).toBe(2);
+    expect(ctx.calls.indexOf('drawImage')).toBeGreaterThan(0);
   });
 
   it('draft 形状参与渲染但不进文档', () => {
@@ -232,6 +242,76 @@ describe('renderDoc', () => {
     const ctx = mockCtx();
     renderDoc(ctx, doc, () => ({}), { draft: arrow('draft') });
     expect(doc.shapes).toHaveLength(0);
-    expect(ctx.calls.filter((c) => c === 'save').length).toBe(2); // 外层 + draft
+    expect(ctx.calls.filter((c) => c === 'save').length).toBe(3); // 外层 + 平移层 + draft
+  });
+});
+
+describe('M2:区域效果与背景', () => {
+  const region = (id: string, kind: 'blur' | 'pixelate' | 'spotlight'): Shape => ({
+    id,
+    kind,
+    points: [
+      { x: 20, y: 20 },
+      { x: 120, y: 90 },
+    ],
+  });
+
+  it('setBackground 可逆', () => {
+    const doc = createDoc('k', { width: 100, height: 100 });
+    const bg = {
+      colors: ['#4d9fff', '#bf5af2'] as [string, string],
+      padding: 40,
+      radius: 12,
+      shadow: true,
+    };
+    const applied = apply(doc, { type: 'setBackground', background: bg });
+    expect(applied.doc.background).toEqual(bg);
+    const undone = apply(applied.doc, applied.undo);
+    expect(undone.doc.background).toBeNull();
+  });
+
+  it('outputSize 计入背景留白与裁剪', () => {
+    let doc = createDoc('k', { width: 800, height: 600 });
+    expect(outputSize(doc)).toEqual({ width: 800, height: 600 });
+    doc.crop = { x: 0, y: 0, width: 400, height: 300 };
+    expect(outputSize(doc)).toEqual({ width: 400, height: 300 });
+    doc.background = { colors: ['#fff', '#fff'], padding: 40, radius: 10, shadow: true };
+    expect(outputSize(doc)).toEqual({ width: 480, height: 380 });
+  });
+
+  it('blur 形状走滤镜路径(不进入普通形状绘制)', () => {
+    const doc = createDoc('k', { width: 800, height: 600 });
+    doc.shapes.push(region('s1', 'blur'));
+    const ctx = mockCtx();
+    renderDoc(ctx, doc, () => ({ naturalWidth: 800, width: 800 }));
+    expect(ctx.calls.some((c) => c === 'setLineDash')).toBe(false); // 非草稿态不画虚线框
+  });
+
+  it('spotlight:外矩形 + 挖洞,一次 evenodd 填充', () => {
+    const doc = createDoc('k', { width: 800, height: 600 });
+    doc.shapes.push(region('s1', 'spotlight'));
+    const ctx = mockCtx();
+    renderDoc(ctx, doc, () => ({}));
+    const fillIdx = ctx.calls.indexOf('fill');
+    expect(fillIdx).toBeGreaterThan(ctx.calls.indexOf('drawImage'));
+    // rect ×2(外框 + 挖洞)
+    expect(ctx.calls.slice(0, fillIdx).filter((c) => c === 'rect').length).toBe(2);
+  });
+
+  it('普通形状在 spotlight 之后绘制(z 序)', () => {
+    const doc = createDoc('k', { width: 800, height: 600 });
+    doc.shapes.push(region('s1', 'spotlight'), arrow('a1'));
+    const ctx = mockCtx();
+    renderDoc(ctx, doc, () => ({}));
+    expect(ctx.calls.indexOf('fill')).toBeLessThan(ctx.calls.indexOf('stroke'));
+  });
+
+  it('背景衬底:先画背景圆角矩形,再画底图', () => {
+    const doc = createDoc('k', { width: 800, height: 600 });
+    doc.background = { colors: ['#fff', '#eee'], padding: 30, radius: 10, shadow: true };
+    const ctx = mockCtx();
+    renderDoc(ctx, doc, () => ({ naturalWidth: 800, width: 800 }));
+    expect(ctx.calls.indexOf('roundRect')).toBeLessThan(ctx.calls.indexOf('drawImage'));
+    expect(ctx.calls.filter((c) => c === 'roundRect').length).toBe(2); // 背景 + 底图圆角 clip
   });
 });
