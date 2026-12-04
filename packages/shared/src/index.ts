@@ -24,3 +24,36 @@ export interface CaptureResult {
   /** 截图 PNG 的绝对路径 */
   path: string;
 }
+
+/* ---------- overlay(区域截图)契约 ---------- */
+
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface OverlayConfirmPayload {
+  /** 选中区域所在显示器的 display.id */
+  displayId: number;
+  /** overlay 窗口本地坐标系的选区 */
+  rect: Rect;
+}
+
+/** overlay 渲染进程桥(preload 挂到 window.snapmateOverlay) */
+export interface OverlayBridge {
+  /** 拖选完成,带上已裁剪好的 PNG 字节 */
+  confirm(payload: OverlayConfirmPayload, png: Uint8Array): void;
+  /** Esc / 无效选区取消 */
+  cancel(): void;
+}
+
+export function scaleRect(r: Rect, factor: number): Rect {
+  return {
+    x: Math.round(r.x * factor),
+    y: Math.round(r.y * factor),
+    width: Math.round(r.width * factor),
+    height: Math.round(r.height * factor),
+  };
+}

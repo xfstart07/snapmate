@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data:"
+    />
+    <title>SnapMate Overlay</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        overflow: hidden;
+        background: #000;
+        cursor: crosshair;
+        user-select: none;
+      }
+      #bg {
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100vh;
+        -webkit-user-drag: none;
+        pointer-events: none;
+      }
+      #sel {
+        position: fixed;
+        display: none;
+        border: 1px solid #4d9fff;
+        box-shadow: 0 0 0 100000px rgba(0, 0, 0, 0.35);
+        pointer-events: none;
+      }
+      #hud {
+        position: fixed;
+        display: none;
+        background: rgba(16, 16, 20, 0.9);
+        color: #fff;
+        font: 12px/1.4 -apple-system, 'PingFang SC', sans-serif;
+        padding: 2px 7px;
+        border-radius: 4px;
+        white-space: nowrap;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <img id="bg" alt="" />
+    <div id="sel"></div>
+    <div id="hud"></div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
