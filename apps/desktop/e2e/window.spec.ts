@@ -53,19 +53,16 @@ test('窗口截图:picker 选择 → 编辑器收到窗口内容', async () => {
 
   await picker.locator('.card').first().click();
 
-  await editor.waitForSelector('#shot:not([hidden])', { timeout: 20000 });
-  // 大尺寸窗口内容解码需要时间,等 <img> 真正加载完成再取尺寸
+  await editor.waitForSelector('#stage:not([hidden])', { timeout: 20000 });
+  // 大尺寸窗口内容解码需要时间,等画布真正有内容
   await editor.waitForFunction(
-    () => {
-      const img = document.querySelector('#shot') as HTMLImageElement | null;
-      return !!img && img.complete && img.naturalWidth > 0;
-    },
+    () => (document.querySelector('#canvas') as HTMLCanvasElement).width > 100,
     undefined,
     { timeout: 15000 },
   );
   const dims = await editor.evaluate(() => {
-    const img = document.querySelector('#shot') as HTMLImageElement;
-    return { w: img.naturalWidth, h: img.naturalHeight };
+    const canvas = document.querySelector('#canvas') as HTMLCanvasElement;
+    return { w: canvas.width, h: canvas.height };
   });
   expect(dims.w).toBeGreaterThan(0);
   expect(dims.h).toBeGreaterThan(0);
@@ -84,11 +81,10 @@ test('窗口截图:Esc 取消 → 编辑器不收到新图', async () => {
   await expect
     .poll(() => app.windows().length, { timeout: 5000 })
     .toBe(1);
-  const hidden = await editor.evaluate(() => {
-    const img = document.querySelector('#shot') as HTMLImageElement;
-    return img.hidden;
-  });
-  expect(hidden).toBe(true);
+  const stillHidden = await editor.evaluate(
+    () => (document.querySelector('#stage') as HTMLElement).hidden,
+  );
+  expect(stillHidden).toBe(true);
 
   await app.close();
 });

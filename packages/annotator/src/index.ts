@@ -38,6 +38,8 @@ export interface Shape {
    */
   points: Point[];
   text?: string;
+  /** 文本/计数器的字号(文档单位);缺省用渲染层常量 */
+  fontSize?: number;
   color?: string;
   strokeWidth?: number;
   counterValue?: number;
@@ -48,6 +50,8 @@ export interface Doc {
   /** 底图的不透明引用;渲染层负责解析为实际像素 */
   imageKey: string;
   size: Size;
+  /** 文档级裁剪(图像坐标系);null/缺省为不裁剪 */
+  crop?: Rect | null;
   shapes: Shape[];
 }
 
@@ -70,7 +74,8 @@ export function createDoc(imageKey: string, size: Size): Doc {
 export type Command =
   | { type: 'addShape'; shape: Shape; /** 插入位置;z 序还原用,缺省追加到顶层 */ index?: number }
   | { type: 'removeShape'; id: string }
-  | { type: 'updateShape'; id: string; patch: Partial<Omit<Shape, 'id'>> };
+  | { type: 'updateShape'; id: string; patch: Partial<Omit<Shape, 'id'>> }
+  | { type: 'setCrop'; /** null 表示取消裁剪 */ rect: Rect | null };
 
 export interface Applied {
   doc: Doc;
@@ -121,6 +126,12 @@ export function apply(doc: Doc, cmd: Command): Applied {
         undo: { type: 'updateShape', id: prev.id, patch: undoPatch },
       };
     }
+
+    case 'setCrop':
+      return {
+        doc: { ...doc, crop: cmd.rect },
+        undo: { type: 'setCrop', rect: doc.crop ?? null },
+      };
   }
 }
 
@@ -138,3 +149,6 @@ export function normalizeRect(a: Point, b: Point): Rect {
     height: Math.abs(a.y - b.y),
   };
 }
+
+export { drawShape, outputSize, renderDoc, type Ctx2D, type RenderOptions } from './render';
+export { EditorStore } from './history';

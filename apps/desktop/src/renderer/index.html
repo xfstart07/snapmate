@@ -11,19 +11,25 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <header>
-      <h1>SnapMate</h1>
-      <span id="info"></span>
-    </header>
-    <main>
-      <div id="toolbar">
-        <button id="cap">捕获屏幕</button>
-        <span id="hint">M0 骨架:全屏截图 → 编辑器 · 区域 overlay 随后加入</span>
-      </div>
-      <div id="stage">
-        <img id="shot" alt="截图预览" hidden />
+    <div id="empty">
+      <div class="ghost"></div>
+      <div class="keys">按 <kbd>⇧</kbd><kbd>⌘</kbd><kbd>A</kbd> 截取一块屏幕</div>
+      <div>截图会立即进入标注编辑器</div>
+    </div>
+
+    <main id="stage" hidden>
+      <div id="canvasWrap">
+        <canvas id="canvas"></canvas>
+        <input id="textEntry" hidden />
       </div>
     </main>
+
+    <div id="toolbar" hidden></div>
+    <div id="toolOptions" hidden></div>
+    <div id="actions" hidden></div>
+    <div id="cropBar" hidden></div>
+    <div id="toast"></div>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

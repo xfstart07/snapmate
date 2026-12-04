@@ -3,7 +3,10 @@ import {
   createDoc,
   apply,
   shapesEqual,
+  EditorStore,
   normalizeRect,
+  renderDoc,
+  type Ctx2D,
   type Shape,
 } from './index';
 
@@ -17,6 +20,45 @@ const arrow = (id: string, color = '#ff3b30'): Shape => ({
   color,
   strokeWidth: 2,
 });
+
+/** 录制用 mock 上下文:记录方法调用序列,不真正画图 */
+function mockCtx(): Ctx2D & { calls: string[] } {
+  const calls: string[] = [];
+  const rec = (name: string) => (...args: unknown[]) => {
+    calls.push(name);
+    void args;
+  };
+  return {
+    calls,
+    drawImage: rec('drawImage'),
+    beginPath: rec('beginPath'),
+    moveTo: rec('moveTo'),
+    lineTo: rec('lineTo'),
+    closePath: rec('closePath'),
+    rect: rec('rect'),
+    quadraticCurveTo: rec('quadraticCurveTo'),
+    arc: rec('arc'),
+    ellipse: rec('ellipse'),
+    stroke: rec('stroke'),
+    fill: rec('fill'),
+    fillRect: rec('fillRect'),
+    fillText: rec('fillText'),
+    measureText: () => ({ width: 10 }),
+    save: rec('save'),
+    restore: rec('restore'),
+    translate: rec('translate'),
+    strokeStyle: '',
+    fillStyle: '',
+    lineWidth: 1,
+    globalAlpha: 1,
+    globalCompositeOperation: 'source-over',
+    font: '',
+    textAlign: 'left',
+    textBaseline: 'alphabetic',
+    lineCap: 'butt',
+    lineJoin: 'miter',
+  };
+}
 
 describe('createDoc', () => {
   it('建立空文档', () => {
@@ -85,9 +127,7 @@ describe('命令可逆性', () => {
     const back1 = apply(back2.doc, step2.undo);
     expect(back1.doc.shapes.map((s) => s.id)).toEqual(['s1']);
   });
-});
 
-describe('updateShape 边界', () => {
   it('作用于不存在的 shape 抛错', () => {
     const doc = createDoc('k', { width: 10, height: 10 });
     expect(() =>
@@ -104,5 +144,94 @@ describe('normalizeRect', () => {
       width: 20,
       height: 20,
     });
+  });
+});
+
+describe('EditorStore 撤销重做', () => {
+  it('commit → undo → redo 全程一致', () => {
+    const doc = createDoc('k', { width: 100, height: 100 });
+    const store = new EditorStore(doc);
+    store.commit({ type: 'addShape', shape: arrow('s1') });
+    store.commit({ type: 'addShape', shape: arrow('s2', '#00f') });
+    expect(store.doc.shapes).toHaveLength(2);
+    expect(store.canRedo()).toBe(false);
+
+    store.undo();
+    expect(store.doc.shapes).toHaveLength(1);
+    expect(store.canUndo()).toBe(true);
+
+    store.redo();
+    expect(store.doc.shapes).toHaveLength(2);
+    expect(store.canRedo()).toBe(false);
+  });
+
+  it('commit 清空重做栈', () => {
+    const store = new EditorStore(createDoc('k', { width: 10, height: 10 }));
+    store.commit({ type: 'addShape', shape: arrow('s1') });
+    store.undo();
+    expect(store.canRedo()).toBe(true);
+    store.commit({ type: 'addShape', shape: arrow('s3', '#00f') });
+    expect(store.canRedo()).toBe(false);
+  });
+
+  it('空栈 undo/redo 安全返回 false', () => {
+    const store = new EditorStore(createDoc('k', { width: 10, height: 10 }));
+    expect(store.undo()).toBe(false);
+    expect(store.redo()).toBe(false);
+  });
+});
+
+describe('setCrop 命令', () => {
+  it('应用与撤销可逆', () => {
+    const doc = createDoc('k', { width: 800, height: 600 });
+    const rect = normalizeRect({ x: 100, y: 80 }, { x: 300, y: 240 });
+    const applied = apply(doc, { type: 'setCrop', rect });
+    expect(applied.doc.crop).toEqual({
+      x: 100,
+      y: 80,
+      width: 200,
+      height: 160,
+    });
+    const undone = apply(applied.doc, applied.undo);
+    expect(undone.doc.crop).toBeNull();
+  });
+});
+
+describe('renderDoc', () => {
+  it('无 crop:画底图 + 依序画形状', () => {
+    const doc = createDoc('k', { width: 800, height: 600 });
+    doc.shapes.push(arrow('s1'), arrow('s2'));
+    const ctx = mockCtx();
+    const imageRef = { naturalWidth: 1600, width: 1600 };
+    renderDoc(ctx, doc, () => imageRef);
+
+    expect(ctx.calls[0]).toBe('save');
+    expect(ctx.calls[1]).toBe('drawImage');
+    expect(ctx.calls.filter((c) => c === 'save').length).toBe(
+      1 + doc.shapes.length,
+    );
+    expect(ctx.calls[ctx.calls.length - 1]).toBe('restore');
+  });
+
+  it('有 crop:只取样裁剪区域并平移形状坐标系', () => {
+    const doc = createDoc('k', { width: 800, height: 600 });
+    doc.crop = { x: 100, y: 50, width: 200, height: 100 };
+    doc.shapes.push(arrow('s1'));
+    const ctx = mockCtx();
+    const imageRef = { naturalWidth: 1600, width: 1600 };
+    renderDoc(ctx, doc, () => imageRef);
+
+    const drawIdx = ctx.calls.indexOf('drawImage');
+    const transIdx = ctx.calls.indexOf('translate');
+    expect(drawIdx).toBeGreaterThanOrEqual(0);
+    expect(transIdx).toBe(drawIdx + 1);
+  });
+
+  it('draft 形状参与渲染但不进文档', () => {
+    const doc = createDoc('k', { width: 100, height: 100 });
+    const ctx = mockCtx();
+    renderDoc(ctx, doc, () => ({}), { draft: arrow('draft') });
+    expect(doc.shapes).toHaveLength(0);
+    expect(ctx.calls.filter((c) => c === 'save').length).toBe(2); // 外层 + draft
   });
 });

@@ -9,7 +9,7 @@ test('应用启动并显示编辑器外壳', async () => {
   const win = await app.firstWindow();
 
   await expect(win).toHaveTitle('SnapMate');
-  await expect(win.locator('h1')).toHaveText('SnapMate');
+  await expect(win.locator('#empty .keys')).toContainText('截取');
 
   const info = await win.evaluate(() =>
     (

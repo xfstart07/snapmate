@@ -48,10 +48,10 @@ test('区域截图:拖选 → 编辑器打开裁剪结果', async () => {
   expect(selVisible).toBe(true);
   await overlay.mouse.up();
 
-  await editor.waitForSelector('#shot:not([hidden])', { timeout: 15000 });
+  await editor.waitForSelector('#stage:not([hidden])', { timeout: 15000 });
   const dims = await editor.evaluate(() => {
-    const img = document.querySelector('#shot') as HTMLImageElement;
-    return { w: img.naturalWidth, h: img.naturalHeight };
+    const canvas = document.querySelector('#canvas') as HTMLCanvasElement;
+    return { w: canvas.width, h: canvas.height };
   });
   expect(dims.w).toBeGreaterThan(0);
   expect(dims.h).toBeGreaterThan(0);
@@ -91,18 +91,15 @@ test('全屏截图:触发 → 编辑器收到整屏图', async () => {
     (globalThis as unknown as { __snapmateTest: TestHook }).__snapmateTest.captureFullscreenToEditor(),
   );
 
-  await editor.waitForSelector('#shot:not([hidden])', { timeout: 15000 });
+  await editor.waitForSelector('#stage:not([hidden])', { timeout: 15000 });
   await editor.waitForFunction(
-    () => {
-      const img = document.querySelector('#shot') as HTMLImageElement | null;
-      return !!img && img.complete && img.naturalWidth > 0;
-    },
+    () => (document.querySelector('#canvas') as HTMLCanvasElement).width > 100,
     undefined,
     { timeout: 15000 },
   );
   const dims = await editor.evaluate(() => {
-    const img = document.querySelector('#shot') as HTMLImageElement;
-    return { w: img.naturalWidth, h: img.naturalHeight };
+    const canvas = document.querySelector('#canvas') as HTMLCanvasElement;
+    return { w: canvas.width, h: canvas.height };
   });
   expect(dims.w).toBeGreaterThan(100);
   expect(dims.h).toBeGreaterThan(100);
@@ -133,11 +130,10 @@ test('区域截图:Esc 取消 → 编辑器不收到新图', async () => {
   await expect
     .poll(() => app.windows().length, { timeout: 5000 })
     .toBe(1);
-  const hidden = await editor.evaluate(() => {
-    const img = document.querySelector('#shot') as HTMLImageElement;
-    return img.hidden;
-  });
-  expect(hidden).toBe(true);
+  const stillHidden = await editor.evaluate(
+    () => (document.querySelector('#stage') as HTMLElement).hidden,
+  );
+  expect(stillHidden).toBe(true);
 
   await app.close();
 });

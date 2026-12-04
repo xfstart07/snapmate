@@ -8,10 +8,16 @@ export const APP_NAME = 'SnapMate';
 /** main 暴露给 renderer 的桥(由 preload 通过 contextBridge 挂到 window.snapmate) */
 export interface SnapmateBridge {
   getInfo(): Promise<AppInfo>;
+  /** 测试环境标记(preload 从 process.env 读取;renderer 不可见 env) */
+  readonly testMode: boolean;
   /** 全屏截图(开发期冒烟通道;区域截图 overlay 在 M0 后续加入) */
   captureFullscreen(): Promise<CaptureResult>;
   /** 主进程推来的新截图(如托盘/热键触发) */
   onImage(cb: (path: string) => void): () => void;
+  /** 导出:复制 PNG 字节到剪贴板 */
+  exportCopy(png: Uint8Array): Promise<void>;
+  /** 导出:保存 PNG 字节到截图目录 */
+  exportSave(png: Uint8Array): Promise<CaptureResult>;
 }
 
 export interface AppInfo {
