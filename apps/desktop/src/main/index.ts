@@ -1,23 +1,43 @@
-import { app, clipboard, ClipboardItem, BrowserWindow } from 'electron';
-import { readFile, writeFile } from 'node:fs/promises';
+import { app, BrowserWindow } from 'electron';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { APP_NAME } from '@snapmate/shared';
 import { captureDir, captureTo } from './capture';
-import { registerIpc } from './ipc';
+import { copyFileToClipboard, saveFileAs } from './export';
+import { HistoryStore } from './history';
+import { dragLog, registerIpc } from './ipc';
 import { OverlayManager } from './overlay';
 import {
   requestScreenAccess,
   screenAccessProbe,
   warnNoScreenAccess,
 } from './permissions';
+import { PinManager } from './pin';
 import { registerShortcuts, unregisterShortcuts } from './shortcuts';
 import { createTray } from './tray';
 import { WindowCaptureManager } from './windowCapture';
 
 let editorWindow: BrowserWindow | null = null;
+let historyWindow: BrowserWindow | null = null;
 let quitting = false;
 const overlayManager = new OverlayManager();
 const windowCapture = new WindowCaptureManager();
+const history = new HistoryStore();
+const pins = new PinManager({
+  openInEditor: (path) => showInEditor(path),
+  copy: copyFileToClipboard,
+  saveAs: (win, path) => saveFileAs(win, path),
+});
+
+// Electron 对主进程未捕获异常的默认处理是弹模态错误框:事件循环被阻塞,
+// 截图/热键全部卡死。改为记录 + 打日志让应用继续可用;e2e 结束时断言此列表为空。
+const mainErrors: string[] = [];
+function recordMainError(label: string, err: unknown): void {
+  mainErrors.push(`${label}: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`);
+  console.error(`[snapmate] ${label}:`, err);
+}
+process.on('uncaughtException', (err) => recordMainError('主进程未捕获异常', err));
+process.on('unhandledRejection', (reason) => recordMainError('主进程未处理的 Promise 拒绝', reason));
 
 function createEditorWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -40,23 +60,49 @@ function createEditorWindow(): BrowserWindow {
   return win;
 }
 
-/** 默认动作:截图即复制到剪贴板(CleanShot 行为;后续进设置可关) */
-async function copyPngToClipboard(path: string): Promise<void> {
-  const png = await readFile(path);
-  const blob = new Blob([png], { type: 'image/png' });
-  await clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-}
-
 function showInEditor(path: string): void {
-  copyPngToClipboard(path).catch((err) => {
-    console.error('[snapmate] 复制剪贴板失败:', err);
-  });
   editorWindow?.webContents.send('capture:image', path);
   editorWindow?.show();
   editorWindow?.focus();
+  // 历史页若开着,同步刷新(同一个事件名,两种视图各自响应)
+  if (historyWindow && !historyWindow.isDestroyed()) {
+    historyWindow.webContents.send('capture:image', path);
+  }
 }
 
-/** 热键/托盘入口:全屏截图并送进编辑器 */
+function openHistory(): void {
+  if (historyWindow && !historyWindow.isDestroyed()) {
+    historyWindow.show();
+    historyWindow.focus();
+    historyWindow.webContents.send('history:refresh');
+    return;
+  }
+  const win = new BrowserWindow({
+    width: 960,
+    height: 640,
+    minWidth: 640,
+    minHeight: 420,
+    title: '历史记录',
+    backgroundColor: '#101014',
+    show: false,
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+    },
+  });
+  win.on('closed', () => {
+    historyWindow = null;
+  });
+  historyWindow = win;
+  void win.loadFile(join(__dirname, '../renderer/history/index.html'));
+  win.once('ready-to-show', () => void win.show());
+}
+
+function pinLastCapture(): void {
+  const last = history.list()[0];
+  if (!last) return;
+  void pins.pin(last.path);
+}
+
 function captureFullscreenToEditor(): void {
   void (async () => {
     if (!(await requestScreenAccess())) {
@@ -66,7 +112,8 @@ function captureFullscreenToEditor(): void {
     }
     try {
       const dir = await captureDir();
-      const path = await captureTo(join(dir, `shot-${Date.now()}.png`));
+      const tmp = await captureTo(join(dir, `shot-${Date.now()}.png`));
+      const path = history.add(tmp, 'fullscreen');
       showInEditor(path);
     } catch (err) {
       console.error('[snapmate] 全屏截屏失败:', err);
@@ -88,20 +135,21 @@ async function runRegionCapture(): Promise<void> {
     const outcome = await overlayManager.start();
     if (outcome.kind === 'cancel') return;
     const dir = await captureDir();
-    const path = join(dir, `snap-${Date.now()}.png`);
-    await writeFile(path, outcome.png);
+    const tmp = join(dir, `snap-${Date.now()}.png`);
+    await writeFile(tmp, outcome.png);
+    const path = history.add(tmp, 'region');
     showInEditor(path);
   } catch (err) {
     console.error('[snapmate] 区域截屏失败:', err);
   }
 }
 
-/** 窗口截图:picker 选窗口 → getUserMedia 抓帧 → 编辑器 */
+/** 窗口截图:picker 选窗口 → 整屏裁剪 → 编辑器 */
 async function runWindowCapture(): Promise<void> {
   const isTest = process.env['SNAPMATE_TEST'] === '1';
   const granted = isTest ? screenAccessProbe() : await requestScreenAccess();
   if (!granted) {
-    console.error('[snapmate] 无屏幕录制权限,取消窗口截屏');
+    console.error('[snapmate] 无屏幕录制权限,取消窗口截图');
     if (!isTest) await warnNoScreenAccess();
     return;
   }
@@ -109,21 +157,36 @@ async function runWindowCapture(): Promise<void> {
     const png = await windowCapture.start();
     if (!png) return; // 取消或无窗口
     const dir = await captureDir();
-    const path = join(dir, `win-${Date.now()}.png`);
-    await writeFile(path, png);
+    const tmp = join(dir, `win-${Date.now()}.png`);
+    await writeFile(tmp, png);
+    const path = history.add(tmp, 'window');
     showInEditor(path);
   } catch (err) {
-    console.error('[snapmate] 窗口截屏失败:', err);
+    console.error('[snapmate] 窗口截图失败:', err);
   }
 }
 
 app.setName(APP_NAME);
 
 app.whenReady().then(() => {
+  history.sweep();
   editorWindow = createEditorWindow();
-  createTray(runRegionCapture, captureFullscreenToEditor, runWindowCapture);
-  registerShortcuts(runRegionCapture, runWindowCapture);
-  registerIpc(() => editorWindow);
+  createTray({
+    regionCapture: () => void runRegionCapture(),
+    windowCapture: () => void runWindowCapture(),
+    fullscreenCapture: captureFullscreenToEditor,
+    openHistory,
+    pinLastCapture,
+  });
+  registerShortcuts(
+    () => void runRegionCapture(),
+    () => void runWindowCapture(),
+  );
+  registerIpc({
+    history,
+    pins,
+    showInEditor,
+  });
 
   // e2e 钩子:仅测试环境暴露触发入口,避免 e2e 依赖全局热键
   if (process.env['SNAPMATE_TEST'] === '1') {
@@ -131,7 +194,14 @@ app.whenReady().then(() => {
       runRegionCapture: () => void runRegionCapture(),
       captureFullscreenToEditor: () => void captureFullscreenToEditor(),
       runWindowCapture: () => void runWindowCapture(),
+      openHistory: () => openHistory(),
+      pinLastCapture: () => pinLastCapture(),
       screenAccessGranted: () => screenAccessProbe(),
+      mainWindowCount: () => BrowserWindow.getAllWindows().length,
+      mainErrors: () => [...mainErrors],
+      pinStates: () => pins.states(),
+      pinMenuLabels: () => pins.menuLabels(),
+      dragLog: () => dragLog(),
     };
   }
 });

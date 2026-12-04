@@ -83,14 +83,12 @@ async function confirmSelection(rect: Rect): Promise<void> {
     return;
   }
   ctx.drawImage(bg, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-  const blob = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, 'image/png'),
-  );
-  if (!blob) {
-    bridge.cancel();
-    return;
-  }
-  const png = new Uint8Array(await blob.arrayBuffer());
+  // 用同步 toDataURL:toBlob 的回调在这台机器上会被以 ~1s 节拍调度,confirm 迟到
+  const dataUrl = canvas.toDataURL('image/png');
+  const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+  const binary = atob(base64);
+  const png = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) png[i] = binary.charCodeAt(i);
   bridge.confirm({ displayId, rect }, png);
 }
 

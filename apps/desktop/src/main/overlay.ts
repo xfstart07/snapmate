@@ -12,7 +12,7 @@ export const MIN_SELECTION_PX = 4;
 
 /**
  * 区域截图 overlay:
- * 每个显示器先 `screencapture -R bounds` 冻结底图,再盖一个全屏窗口,
+ * 一次 `screencapture` 冻结每个显示器的底图,各盖一个全屏窗口,
  * 用户在其上拖选;确认时由 overlay 渲染层就地裁剪 PNG 字节回传。
  */
 export class OverlayManager {
@@ -23,7 +23,9 @@ export class OverlayManager {
     ipcMain.on(
       'overlay:confirm',
       (event, payload: OverlayConfirmPayload, png: Uint8Array) => {
-        if (!this.isOverlaySender(event.sender) || !payload || !png) return;
+        if (!this.isOverlaySender(event.sender) || !payload || !png) {
+          return;
+        }
         this.finish({
           kind: 'confirm',
           displayId: payload.displayId,
@@ -33,7 +35,9 @@ export class OverlayManager {
       },
     );
     ipcMain.on('overlay:cancel', (event) => {
-      if (!this.isOverlaySender(event.sender)) return;
+      if (!this.isOverlaySender(event.sender)) {
+        return;
+      }
       this.finish({ kind: 'cancel' });
     });
   }
@@ -44,7 +48,9 @@ export class OverlayManager {
 
   private finish(outcome: OverlayOutcome): void {
     const resolve = this.pending;
-    if (!resolve) return;
+    if (!resolve) {
+      return;
+    }
     // 先摘除 pending,防止 closeAll 触发 'closed' 处理器把结果级联覆盖成 cancel
     this.pending = undefined;
     this.closeAll();
@@ -58,7 +64,9 @@ export class OverlayManager {
   }
 
   async start(): Promise<OverlayOutcome> {
-    if (this.pending) return { kind: 'cancel' }; // 已有 overlay 在进行
+    if (this.pending) {
+      return { kind: 'cancel' }; // 已有 overlay 在进行
+    }
     const dir = await captureDir();
     const displays = screen.getAllDisplays();
     const outcome = new Promise<OverlayOutcome>((resolve) => {
@@ -90,6 +98,8 @@ export class OverlayManager {
           backgroundColor: '#000000',
           webPreferences: {
             preload: join(__dirname, '../preload/overlay.js'),
+            // 确认时的 toBlob 编码必须即时完成;节流会让 confirm 迟到秒级
+            backgroundThrottling: false,
           },
         });
         win.setAlwaysOnTop(true, 'screen-saver');

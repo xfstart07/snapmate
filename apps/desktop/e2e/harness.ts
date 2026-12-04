@@ -1,0 +1,199 @@
+import { expect, test as base, type ElectronApplication, type Page } from '@playwright/test';
+import { _electron as electron } from 'playwright';
+import path from 'node:path';
+
+/**
+ * e2e 公共夹具:真实 Electron 产物 + 主进程测试钩子。
+ * `app` 夹具在 teardown 里保证两件事——应用一定被关闭;主进程零未捕获异常。
+ * 后者来自真实教训:主进程异常默认只弹一个模态框,测试侧表现为"莫名其妙超时",极难定位。
+ */
+
+/** 主进程暴露给 e2e 的钩子(见 src/main/index.ts 的 __snapmateTest) */
+export interface TestHook {
+  runRegionCapture(): void;
+  captureFullscreenToEditor(): void;
+  runWindowCapture(): void;
+  openHistory(): void;
+  pinLastCapture(): void;
+  screenAccessGranted(): boolean;
+  /** 主进程视角的窗口数(不受 Playwright 窗口绑定清理时序影响) */
+  mainWindowCount(): number;
+  /** 主进程未捕获异常,正常应为空 */
+  mainErrors(): string[];
+  /** 所有贴图的状态与窗口尺寸(逻辑像素) */
+  pinStates(): Array<{ zoom: number; opacity: number; width: number; height: number }>;
+  /** 最近一次贴图右键菜单的条目 */
+  pinMenuLabels(): string[];
+  /** Quick Access:交给系统拖拽的文件路径,按时间顺序 */
+  dragLog(): string[];
+}
+
+export interface EditorDoc {
+  /** 底图文件路径 */
+  imageKey: string;
+  shapes: Array<{ kind: string; text?: string; counterValue?: number; color?: string }>;
+  crop: { width: number; height: number } | null;
+  background: { colors: [string, string] | null; padding: number } | null;
+  size: { width: number; height: number };
+}
+
+export interface EditorHook {
+  doc(): EditorDoc | null;
+  tool(): string;
+  /** 保存为文件;取消返回空路径 */
+  save(): Promise<{ path: string }>;
+  copy(): Promise<void>;
+  /** Quick Access 暂存图路径;还没渲染好时为 null */
+  stagedPath(): string | null;
+}
+
+export type { ElectronApplication, Page };
+export { expect };
+
+export const test = base.extend<{ app: ElectronApplication }>({
+  app: async ({}, use, testInfo) => {
+    const app = await electron.launch({
+      args: [path.join(__dirname, '../out/main/index.js')],
+      env: { ...process.env, SNAPMATE_TEST: '1' },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    // app 日志转发出来,便于诊断截屏/窗口失败
+    for (const stream of [app.process().stdout, app.process().stderr]) {
+      stream?.on('data', (chunk: Buffer) => process.stdout.write(`[app] ${chunk}`));
+    }
+    await use(app);
+
+    let mainErrors: string[] = [];
+    try {
+      mainErrors = await hook(app, 'mainErrors');
+    } catch {
+      // 应用已自行退出:由用例自身的断言去报
+    }
+    await app.close().catch(() => {});
+    if (mainErrors.length > 0) {
+      const detail = `主进程出现未捕获异常:\n${mainErrors.join('\n')}`;
+      // 用例已失败时只补充日志,不覆盖原始错误
+      if (testInfo.status === 'passed') throw new Error(detail);
+      console.error(detail);
+    }
+  },
+});
+
+/** 调用主进程测试钩子 */
+export function hook<K extends keyof TestHook>(
+  app: ElectronApplication,
+  name: K,
+): Promise<ReturnType<TestHook[K]>> {
+  return app.evaluate((_electron, n: string) => {
+    return (globalThis as unknown as { __snapmateTest: TestHook }).__snapmateTest[
+      n as keyof TestHook
+    ]();
+  }, name) as Promise<ReturnType<TestHook[K]>>;
+}
+
+/** 没有屏幕录制权限就显式跳过,不静默 */
+export async function skipWithoutScreenAccess(app: ElectronApplication): Promise<void> {
+  const granted = await hook(app, 'screenAccessGranted');
+  test.skip(
+    !granted,
+    '本机未授予屏幕录制权限(System Settings → 隐私与安全性 → 屏幕录制),截屏链路用例跳过',
+  );
+}
+
+/** 编辑器窗口(主窗口) */
+export async function editorPage(app: ElectronApplication): Promise<Page> {
+  const editor = await app.firstWindow();
+  await expect(editor).toHaveTitle('SnapMate');
+  return editor;
+}
+
+export function editorHook<K extends keyof EditorHook>(
+  editor: Page,
+  name: K,
+): Promise<ReturnType<EditorHook[K]>> {
+  return editor.evaluate((n: string) => {
+    return (window as unknown as { __snapmateEditor: EditorHook }).__snapmateEditor[
+      n as keyof EditorHook
+    ]();
+  }, name) as Promise<ReturnType<EditorHook[K]>>;
+}
+
+/** 等编辑器收到一张图(文档模型就绪,而不是 300×150 的默认画布) */
+export function waitForEditorDoc(editor: Page): Promise<void> {
+  return editor
+    .waitForFunction(
+      () => (window as unknown as { __snapmateEditor?: EditorHook }).__snapmateEditor?.doc() != null,
+      undefined,
+      { timeout: 15000 },
+    )
+    .then(() => undefined);
+}
+
+/** 触发区域截图并在 overlay 上拖选出一个区域 */
+export async function dragRegion(
+  app: ElectronApplication,
+  from = { x: 80, y: 60 },
+  to = { x: 560, y: 420 },
+): Promise<Page> {
+  await hook(app, 'runRegionCapture');
+  const overlay = await app.waitForEvent('window');
+  await overlay.waitForSelector('#bg');
+  await overlay.mouse.move(from.x, from.y);
+  await overlay.mouse.down();
+  await overlay.mouse.move(to.x, to.y, { steps: 6 });
+  await overlay.mouse.up();
+  return overlay;
+}
+
+/** 启动 → 权限检查 → 截一张区域图 → 编辑器就绪 */
+export async function editorWithRegionCapture(app: ElectronApplication): Promise<Page> {
+  const editor = await editorPage(app);
+  await skipWithoutScreenAccess(app);
+  await dragRegion(app);
+  await waitForEditorDoc(editor);
+  return editor;
+}
+
+/** 在编辑器画布上按比例坐标拖拽(0~1) */
+export async function canvasDrag(
+  editor: Page,
+  fx: number,
+  fy: number,
+  tx: number,
+  ty: number,
+): Promise<void> {
+  const box = (await (await editor.waitForSelector('#canvas')).boundingBox())!;
+  await editor.mouse.move(box.x + box.width * fx, box.y + box.height * fy);
+  await editor.mouse.down();
+  await editor.mouse.move(box.x + box.width * tx, box.y + box.height * ty, { steps: 5 });
+  await editor.mouse.up();
+}
+
+export function canvasSize(editor: Page): Promise<{ w: number; h: number }> {
+  return editor.evaluate(() => {
+    const canvas = document.querySelector('#canvas') as HTMLCanvasElement;
+    return { w: canvas.width, h: canvas.height };
+  });
+}
+
+export function editorDoc(editor: Page): Promise<EditorDoc> {
+  return editorHook(editor, 'doc') as Promise<EditorDoc>;
+}
+
+/** 剪贴板里出现 PNG 之前一直轮询(主进程异步写) */
+export async function expectClipboardPng(app: ElectronApplication): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const types = await app.evaluate(({ clipboard }) =>
+          clipboard
+            .read()
+            .then((items) => items.map((item) => Array.from(item.types ?? []))),
+        );
+        return types.some((list) => list.includes('image/png'));
+      },
+      { timeout: 5000, intervalMs: 300 },
+    )
+    .toBe(true);
+}

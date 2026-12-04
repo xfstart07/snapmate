@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data:"
+    />
+    <title>历史记录</title>
+    <link rel="stylesheet" href="../shared/kit.css" />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <header id="top">
+      <div id="filters" class="seg" role="tablist" aria-label="按来源筛选"></div>
+    </header>
+
+    <main id="grid"></main>
+
+    <div id="empty" hidden>
+      <div class="glyph"></div>
+      <div class="lead">还没有截图</div>
+      <div class="keys">按 <kbd>⇧</kbd><kbd>⌘</kbd><kbd>A</kbd> 截取第一张</div>
+    </div>
+
+    <footer id="status">
+      <span id="stat"></span>
+      <span class="hint">拖拽缩略图可直接交给其他应用 · 双击进编辑器</span>
+    </footer>
+
+    <div id="selBar" class="glass" hidden></div>
+    <div id="toast" class="toast" role="status"></div>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

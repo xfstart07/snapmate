@@ -1,0 +1,308 @@
+body {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- 顶栏:来源筛选 ---------- */
+#top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.seg {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 9px;
+}
+.seg button {
+  height: 26px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--dim);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.seg button .n {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.65;
+}
+.seg button:hover {
+  color: var(--text);
+}
+.seg button.active {
+  background: rgba(255, 255, 255, 0.13);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+.seg button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* ---------- 网格 ---------- */
+#grid {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(216px, 1fr));
+  /* 卡片自身 overflow: hidden → 自动最小尺寸为 0,auto 行会被压成 0 高 */
+  grid-auto-rows: max-content;
+  gap: 14px;
+  align-content: start;
+}
+#grid::-webkit-scrollbar {
+  width: 10px;
+}
+#grid::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 5px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+.card {
+  position: relative;
+  background: var(--panel-solid);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.card:hover {
+  border-color: var(--line-strong);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+.card:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.card.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.thumb {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  background: #000;
+  overflow: hidden;
+}
+.thumb img {
+  position: absolute; /* 不参与 .thumb 的尺寸计算,比例完全由 aspect-ratio 决定 */
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: filter 0.2s ease;
+}
+.card:hover .thumb img {
+  filter: brightness(1.08);
+}
+.card.selected .thumb::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(77, 159, 255, 0.16);
+  pointer-events: none;
+}
+
+/* 悬停才出现的动作条:贴在缩略图右下,提示朝上不会被网格裁掉 */
+.tools {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  gap: 1px;
+  padding: 3px;
+  border-radius: 9px;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+  pointer-events: none;
+  z-index: 2;
+}
+.card:hover .tools,
+.card:focus-within .tools {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.tools .tb {
+  width: 28px;
+  height: 28px;
+}
+.tools .tb svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* 左上角的选择状态 */
+.pick {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.8);
+  background: rgba(13, 13, 17, 0.5);
+  display: grid;
+  place-items: center;
+  color: #fff;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  z-index: 2;
+}
+.card:hover .pick,
+.card:focus-within .pick,
+.card.selected .pick {
+  opacity: 1;
+}
+.card.selected .pick {
+  background: var(--accent);
+  border-color: transparent;
+}
+.pick svg {
+  width: 12px;
+  height: 12px;
+  display: block;
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 11px;
+  color: var(--dim);
+  border-top: 1px solid var(--line);
+}
+.meta .src {
+  color: var(--text);
+  background: var(--hover);
+  padding: 1px 7px;
+  border-radius: 5px;
+}
+.meta .dim,
+.meta time {
+  font-variant-numeric: tabular-nums;
+}
+.meta time {
+  margin-left: auto;
+}
+
+/* ---------- 空状态 ---------- */
+#empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--dim);
+}
+#empty .glyph {
+  opacity: 0.75;
+}
+#empty .glyph svg {
+  width: 46px;
+  height: 46px;
+  stroke-width: 1.1;
+}
+#empty .lead {
+  font-size: 15px;
+  color: var(--text);
+}
+#empty .keys {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+/* ---------- 底栏 ---------- */
+#status {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--dim);
+}
+
+/* ---------- 选中后的批量操作条 ---------- */
+#selBar {
+  position: fixed;
+  left: 50%;
+  bottom: 46px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 6px 5px 14px;
+  z-index: 30;
+  animation: rise 0.18s ease;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(6px);
+  }
+}
+#selBar .n {
+  font-size: 12px;
+  color: var(--dim);
+  margin-right: 8px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#selBar .act {
+  height: 30px;
+  padding: 0 11px;
+  font-size: 12px;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-color: transparent;
+}
+#selBar .act:hover {
+  background: var(--hover);
+}
+#selBar .act.danger {
+  color: #ff6b62;
+}
+#selBar .act.danger:hover {
+  background: rgba(255, 69, 58, 0.14);
+  color: var(--danger);
+}
+#selBar .act svg {
+  width: 15px;
+  height: 15px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #selBar {
+    animation: none;
+  }
+  .card,
+  .tools,
+  .thumb img {
+    transition: none;
+  }
+}

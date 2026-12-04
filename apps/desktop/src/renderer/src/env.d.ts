@@ -11,6 +11,8 @@ declare global {
       tool(): string;
       save(): Promise<{ path: string }>;
       copy(): Promise<void>;
+      /** Quick Access 暂存图路径;还没渲染好时为 null */
+      stagedPath(): string | null;
     };
   }
 }

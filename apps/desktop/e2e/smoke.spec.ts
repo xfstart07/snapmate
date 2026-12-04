@@ -1,11 +1,6 @@
-import { expect, test } from '@playwright/test';
-import { _electron as electron } from 'playwright';
-import path from 'node:path';
+import { expect, test } from './harness';
 
-test('应用启动并显示编辑器外壳', async () => {
-  const app = await electron.launch({
-    args: [path.join(__dirname, '../out/main/index.js')],
-  });
+test('应用启动并显示编辑器外壳', async ({ app }) => {
   const win = await app.firstWindow();
 
   await expect(win).toHaveTitle('SnapMate');
@@ -19,6 +14,4 @@ test('应用启动并显示编辑器外壳', async () => {
     ).snapmate.getInfo(),
   );
   expect(info.platform).toBe(process.platform);
-
-  await app.close();
 });

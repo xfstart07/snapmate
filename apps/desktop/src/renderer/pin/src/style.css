@@ -1,0 +1,68 @@
+/* 贴图窗口 = 图片本身:整窗可拖,悬停时顶部浮出工具条 */
+body {
+  background: #0d0d11;
+  cursor: grab;
+  -webkit-app-region: drag;
+}
+body:active {
+  cursor: grabbing;
+}
+#img {
+  width: 100vw;
+  height: 100vh;
+  object-fit: contain;
+  display: block;
+}
+
+#ctrl {
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: none;
+  align-items: center;
+  gap: 1px;
+  padding: 4px 5px;
+  border-radius: 10px;
+  -webkit-app-region: no-drag;
+  /* 极窄的贴图:裁掉而不是溢出到窗口外 */
+  max-width: calc(100% - 12px);
+  overflow: hidden;
+  cursor: default;
+}
+body:hover #ctrl,
+#ctrl:focus-within {
+  display: flex;
+}
+#ctrl .tb {
+  width: 28px;
+  height: 28px;
+}
+#ctrl .tb svg {
+  width: 16px;
+  height: 16px;
+}
+#ctrl .tb-sep {
+  margin: 0 3px;
+}
+#zoomLabel {
+  min-width: 40px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+#opacity {
+  width: 64px;
+  height: 28px;
+  margin: 0 2px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* 贴图太矮时提示会被窗口裁掉,干脆不显示 */
+@media (max-height: 150px) {
+  #ctrl [data-tip]:hover::after {
+    display: none;
+  }
+}

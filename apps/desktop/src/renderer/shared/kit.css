@@ -1,0 +1,207 @@
+/* SnapMate 设计系统(所有窗口共用):内容为王,chrome 后退,唯一功能蓝 */
+:root {
+  color-scheme: dark;
+  --bg: #0d0d11;
+  --panel: rgba(24, 24, 30, 0.78);
+  --panel-solid: #17171d;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --text: #e9e9ef;
+  --dim: #8b8b98;
+  --accent: #4d9fff;
+  --accent-press: #2f6fed;
+  --accent-soft: rgba(77, 159, 255, 0.18);
+  --danger: #ff453a;
+  --hover: rgba(255, 255, 255, 0.07);
+  --blur: blur(24px) saturate(1.4);
+  --shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+body {
+  font-family: -apple-system, 'SF Pro Text', 'PingFang SC', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+[hidden] {
+  display: none !important;
+}
+
+/* ---------- 浮动面板(毛玻璃) ---------- */
+.glass {
+  background: var(--panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+
+/* ---------- 图标按钮 ---------- */
+.tb {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+  padding: 0;
+  font: inherit;
+}
+.tb svg {
+  width: 18px;
+  height: 18px;
+}
+.tb:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.tb.active {
+  background: var(--accent);
+  color: #fff;
+}
+.tb.danger:hover {
+  background: rgba(255, 69, 58, 0.16);
+  color: var(--danger);
+}
+.tb:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.tb:disabled:hover {
+  background: transparent;
+  color: var(--dim);
+}
+.tb:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.tb-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--line-strong);
+  margin: 0 5px;
+}
+
+/* ---------- 悬停提示(向下展开) ---------- */
+[data-tip] {
+  position: relative;
+}
+[data-tip]:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--panel-solid);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: 0;
+  padding: 3px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  z-index: 60;
+  pointer-events: none;
+}
+
+/* 贴着窗口底边的控件,提示向上展开 */
+.tip-up[data-tip]:hover::after {
+  top: auto;
+  bottom: calc(100% + 8px);
+}
+
+/* ---------- 带文字的动作按钮 ---------- */
+.act {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  color: var(--text);
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+}
+.act svg {
+  width: 15px;
+  height: 15px;
+}
+.act:hover {
+  background: rgba(34, 34, 42, 0.85);
+}
+.act.primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: #fff;
+}
+.act.primary:hover {
+  background: var(--accent-press);
+}
+.act:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.act:disabled:hover {
+  background: var(--panel);
+}
+
+kbd {
+  font-family: inherit;
+  font-size: 12px;
+  background: var(--panel-solid);
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  padding: 2px 7px;
+  color: var(--text);
+}
+
+/* ---------- toast ---------- */
+.toast {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%) translateY(8px);
+  background: var(--panel-solid);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 12px;
+  padding: 7px 14px;
+  border-radius: 8px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  z-index: 80;
+}
+.toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    transition: none;
+  }
+}

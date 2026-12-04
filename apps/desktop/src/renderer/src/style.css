@@ -1,36 +1,4 @@
-/* SnapMate 设计系统:画布为王,chrome 后退,唯一功能蓝 */
-:root {
-  color-scheme: dark;
-  --bg: #0d0d11;
-  --panel: rgba(24, 24, 30, 0.78);
-  --panel-solid: #17171d;
-  --line: rgba(255, 255, 255, 0.09);
-  --line-strong: rgba(255, 255, 255, 0.16);
-  --text: #e9e9ef;
-  --dim: #8b8b98;
-  --accent: #4d9fff;
-  --accent-press: #2f6fed;
-  --danger: #ff453a;
-}
-* {
-  box-sizing: border-box;
-}
-html,
-body {
-  margin: 0;
-  height: 100%;
-  overflow: hidden;
-}
-body {
-  font-family: -apple-system, 'SF Pro Text', 'PingFang SC', sans-serif;
-  background: var(--bg);
-  color: var(--text);
-  font-size: 13px;
-  -webkit-font-smoothing: antialiased;
-  user-select: none;
-}
-
-/* ---------- 空状态 ---------- */
+/* 编辑器:画布为王,工具条浮在画布上方 */
 #empty {
   height: 100%;
   display: flex;
@@ -52,27 +20,13 @@ body {
   position: absolute;
   inset: 8px 10px;
   border-radius: 4px;
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.06) 0 40%,
-    transparent 40%
-  );
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0 40%, transparent 40%);
 }
 #empty .keys {
   display: flex;
   align-items: center;
   gap: 6px;
   font-size: 14px;
-  color: var(--text);
-}
-kbd {
-  font-family: inherit;
-  font-size: 12px;
-  background: var(--panel-solid);
-  border: 1px solid var(--line-strong);
-  border-bottom-width: 2px;
-  border-radius: 6px;
-  padding: 2px 7px;
   color: var(--text);
 }
 
@@ -122,67 +76,7 @@ kbd {
   align-items: center;
   gap: 2px;
   padding: 5px;
-  background: var(--panel);
-  backdrop-filter: blur(24px) saturate(1.4);
-  -webkit-backdrop-filter: blur(24px) saturate(1.4);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
   z-index: 20;
-}
-.tb {
-  position: relative;
-  width: 32px;
-  height: 32px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--dim);
-  cursor: pointer;
-  padding: 0;
-}
-.tb svg {
-  width: 18px;
-  height: 18px;
-}
-.tb:hover {
-  background: rgba(255, 255, 255, 0.07);
-  color: var(--text);
-}
-.tb.active {
-  background: var(--accent);
-  color: #fff;
-}
-.tb:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-.tb:disabled:hover {
-  background: transparent;
-  color: var(--dim);
-}
-.tb[data-tip]:hover::after {
-  content: attr(data-tip);
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--panel-solid);
-  border: 1px solid var(--line);
-  color: var(--text);
-  font-size: 11px;
-  padding: 3px 8px;
-  border-radius: 6px;
-  white-space: nowrap;
-  z-index: 30;
-}
-.tb-sep {
-  width: 1px;
-  height: 18px;
-  background: var(--line-strong);
-  margin: 0 5px;
 }
 
 /* 工具子面板:色板 + 粗细 */
@@ -195,16 +89,8 @@ kbd {
   align-items: center;
   gap: 14px;
   padding: 8px 12px;
-  background: var(--panel);
-  backdrop-filter: blur(24px) saturate(1.4);
-  -webkit-backdrop-filter: blur(24px) saturate(1.4);
-  border: 1px solid var(--line);
   border-radius: 10px;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
   z-index: 19;
-}
-#toolOptions[hidden] {
-  display: none;
 }
 .swatches {
   display: flex;
@@ -240,11 +126,11 @@ kbd {
   padding: 0;
 }
 .width-opt:hover {
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--hover);
   color: var(--text);
 }
 .width-opt.active {
-  background: rgba(77, 159, 255, 0.18);
+  background: var(--accent-soft);
   color: var(--accent);
 }
 .width-opt i {
@@ -262,35 +148,11 @@ kbd {
   gap: 8px;
   z-index: 20;
 }
-.act {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 14px;
-  border-radius: 9px;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  backdrop-filter: blur(24px) saturate(1.4);
-  -webkit-backdrop-filter: blur(24px) saturate(1.4);
-  color: var(--text);
-  font-size: 13px;
-  cursor: pointer;
+#act-drag {
+  cursor: grab;
 }
-.act svg {
-  width: 15px;
-  height: 15px;
-}
-.act:hover {
-  background: rgba(34, 34, 42, 0.85);
-}
-.act.primary {
-  background: var(--accent);
-  border-color: transparent;
-  color: #fff;
-}
-.act.primary:hover {
-  background: var(--accent-press);
+#act-drag:active {
+  cursor: grabbing;
 }
 
 /* ---------- 裁剪确认条 ---------- */
@@ -306,38 +168,6 @@ kbd {
   font-size: 12px;
 }
 
-/* ---------- toast ---------- */
-#toast {
-  position: fixed;
-  bottom: 20px;
-  left: 50%;
-  transform: translateX(-50%) translateY(8px);
-  background: var(--panel-solid);
-  border: 1px solid var(--line);
-  color: var(--text);
-  font-size: 12px;
-  padding: 7px 14px;
-  border-radius: 8px;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.18s ease, transform 0.18s ease;
-  z-index: 40;
-}
-#toast.show {
-  opacity: 1;
-  transform: translateX(-50%) translateY(0);
-}
-
-[hidden] {
-  display: none !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  #toast {
-    transition: none;
-  }
-}
-
 /* ---------- 背景预设面板 ---------- */
 #bgPanel {
   position: fixed;
@@ -348,16 +178,8 @@ kbd {
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
-  background: var(--panel);
-  backdrop-filter: blur(24px) saturate(1.4);
-  -webkit-backdrop-filter: blur(24px) saturate(1.4);
-  border: 1px solid var(--line);
   border-radius: 10px;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
   z-index: 19;
-}
-#bgPanel[hidden] {
-  display: none;
 }
 .bg-chip {
   width: 46px;
@@ -366,24 +188,8 @@ kbd {
   border: 1px solid var(--line-strong);
   cursor: pointer;
   padding: 0;
-  position: relative;
 }
 .bg-chip.active {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-}
-.bg-chip[data-tip]:hover::after {
-  content: attr(data-tip);
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--panel-solid);
-  border: 1px solid var(--line);
-  color: var(--text);
-  font-size: 11px;
-  padding: 3px 8px;
-  border-radius: 6px;
-  white-space: nowrap;
-  z-index: 30;
 }

@@ -1,37 +1,90 @@
-import { app, BrowserWindow, clipboard, ClipboardItem, ipcMain } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeImage } from 'electron';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { AppInfo, CaptureResult } from '@snapmate/shared';
-import { captureDir, captureTo } from './capture';
+import type { AppInfo, CaptureResult, CaptureSource, HistoryEntry } from '@snapmate/shared';
+import { captureDir } from './capture';
+import { copyFileToClipboard, saveCapture, saveFileAs, writeClipboardPng } from './export';
+import type { HistoryStore } from './history';
+import type { PinManager } from './pin';
 
-export function registerIpc(getEditorWindow: () => BrowserWindow | null): void {
+export interface IpcDeps {
+  history: HistoryStore;
+  pins: PinManager;
+  showInEditor: (path: string) => void;
+}
+
+/** e2e 观察 Quick Access:原生拖拽落点无法在测试里模拟,验证"确实把哪个文件交给了系统拖拽" */
+const drags: string[] = [];
+
+export function registerIpc(deps: IpcDeps): void {
+  const { history, pins, showInEditor } = deps;
+
   ipcMain.handle('app:info', (): AppInfo => ({
     name: app.getName(),
     version: app.getVersion(),
     platform: process.platform,
   }));
 
-  ipcMain.handle('capture:fullscreen', async (): Promise<CaptureResult> => {
-    const dir = await captureDir();
-    const path = await captureTo(join(dir, `shot-${Date.now()}.png`));
-    getEditorWindow()?.webContents.send('capture:image', path);
-    return { path };
-  });
-
-  ipcMain.handle('export:copy', async (_e, png: Uint8Array): Promise<void> => {
-    // IPC 反序列化的 buffer 类型不定,复制进 ArrayBuffer 后再入 Blob
-    const bytes = new Uint8Array(png.byteLength);
-    bytes.set(png);
-    const blob = new Blob([bytes], { type: 'image/png' });
-    await clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-  });
+  ipcMain.handle('export:copy', (_e, png: Uint8Array): Promise<void> => writeClipboardPng(png));
 
   ipcMain.handle(
     'export:save',
-    async (_e, png: Uint8Array): Promise<CaptureResult> => {
-      const dir = await captureDir();
-      const path = join(dir, `snap-${Date.now()}.png`);
-      await import('node:fs/promises').then((fs) => fs.writeFile(path, png));
-      return { path };
-    },
+    (_e, png: Uint8Array, source: CaptureSource): Promise<CaptureResult> =>
+      saveCapture(png, history, source),
   );
+
+  /** 编辑器另存为:先落临时文件,再走系统保存对话框 */
+  ipcMain.handle('export:save-as', async (event, png: Uint8Array): Promise<string | null> => {
+    const tmp = join(await captureDir(), `export-${Date.now()}.png`);
+    await writeFile(tmp, png);
+    return saveFileAs(BrowserWindow.fromWebContents(event.sender), tmp);
+  });
+
+  ipcMain.handle('history:list', (): HistoryEntry[] => history.listWithThumbs());
+  ipcMain.handle('history:delete', (_e, id: string): Promise<void> => {
+    return typeof id === 'string' ? history.delete(id) : Promise.resolve();
+  });
+
+  ipcMain.handle('editor:open', (_e, path: string) => {
+    if (typeof path === 'string' && path) showInEditor(path);
+  });
+
+  ipcMain.handle('pin:create', async (_e, path: string) => {
+    if (typeof path === 'string' && path) await pins.pin(path);
+  });
+
+  ipcMain.handle('file:stage', async (_e, png: Uint8Array): Promise<string> => {
+    const target = join(await captureDir(), 'staged.png');
+    await writeFile(target, png);
+    return target;
+  });
+
+  ipcMain.handle('pin:rendered', async (_e, png: Uint8Array): Promise<void> => {
+    const target = join(await captureDir(), `pin-${Date.now()}.png`);
+    await writeFile(target, png);
+    await pins.pin(target);
+  });
+
+  ipcMain.handle('file:copy', (_e, path: string): Promise<void> => {
+    return typeof path === 'string' && path ? copyFileToClipboard(path) : Promise.resolve();
+  });
+
+  ipcMain.handle('file:save-as', (event, path: string): Promise<string | null> => {
+    if (typeof path !== 'string' || !path) return Promise.resolve(null);
+    return saveFileAs(BrowserWindow.fromWebContents(event.sender), path);
+  });
+
+  // Quick Access:从发起窗口把文件拖到任意 app
+  ipcMain.handle('drag:start', (event, path: string) => {
+    if (typeof path !== 'string' || !path) return;
+    drags.push(path);
+    // 合成鼠标事件撑不起系统拖拽会话(会留下卡死状态),测试环境只验证"交出了哪个文件"
+    if (process.env['SNAPMATE_TEST'] === '1') return;
+    const icon = nativeImage.createFromPath(path).resize({ width: 64, height: 64 });
+    event.sender.startDrag({ file: path, icon: icon.isEmpty() ? nativeImage.createEmpty() : icon });
+  });
+}
+
+export function dragLog(): string[] {
+  return [...drags];
 }

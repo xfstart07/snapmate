@@ -1,3 +1,4 @@
+import '../shared/kit.css';
 import './style.css';
 import {
   EditorStore,
@@ -6,12 +7,14 @@ import {
   normalizeRect,
   outputSize,
   renderDoc,
+  type Command,
+  type Doc,
   type Rect,
   type Shape,
   type ShapeKind,
 } from '@snapmate/annotator';
 import type { SnapmateBridge } from '@snapmate/shared';
-import { iconSvg } from './icons';
+import { iconSvg, type IconName } from '../shared/icons';
 
 declare global {
   interface Window {
@@ -34,7 +37,7 @@ type Tool =
   | 'spotlight'
   | 'crop';
 
-const TOOLS: Array<{ id: Tool; icon: string; tip: string; key: string }> = [
+const TOOLS: Array<{ id: Tool; icon: IconName; tip: string; key: string }> = [
   { id: 'arrow', icon: 'arrow', tip: '箭头', key: 'A' },
   { id: 'rect', icon: 'rect', tip: '矩形', key: 'R' },
   { id: 'ellipse', icon: 'ellipse', tip: '椭圆', key: 'O' },
@@ -160,15 +163,72 @@ function buildToolbar(): void {
   buildToolOptions();
   buildBgPanel();
   el.actions.innerHTML = '';
-  el.actions.appendChild(
-    actButton('copy', '复制 PNG', () => void doCopy(), 'act-copy'),
-  );
-  const save = actButton('save', '保存', () => void doSave(), 'act-save');
+  el.actions.appendChild(dragHandle());
+  el.actions.appendChild(actButton('copy', '复制', () => void doCopy(), 'act-copy', '复制 PNG  ⌘C'));
+  el.actions.appendChild(actButton('pin', '贴图', () => void doPin(), 'act-pin', '钉在屏幕最前  ⌘P'));
+  const save = actButton('save', '保存', () => void doSave(), 'act-save', '保存为文件  ⌘S');
   save.classList.add('primary');
   el.actions.appendChild(save);
 }
 
-function toolButton(id: Tool, icon: string, tip: string): HTMLButtonElement {
+/* ---------- Quick Access:把图拖到任意 app ----------
+   原生拖拽必须在按下的一瞬间就有文件可交。没改过的文档直接交原图;
+   改过的在文档静止 600ms 后后台渲染一份暂存图(同一个文件反复覆盖)。 */
+let staged: { path: string | null; dirty: boolean } = { path: null, dirty: true };
+let warmTimer: ReturnType<typeof setTimeout> | undefined;
+let dragOutActive = false;
+
+function isPristine(doc: Doc): boolean {
+  return doc.shapes.length === 0 && !doc.crop && !doc.background;
+}
+
+function markDirty(): void {
+  // 暂存文件已经不代表当前文档,先作废,等后台重新渲染
+  staged = { path: null, dirty: true };
+  clearTimeout(warmTimer);
+  warmTimer = setTimeout(() => void warmStaged(), 600);
+}
+
+async function warmStaged(): Promise<void> {
+  if (!store || !staged.dirty || dragOutActive) return;
+  const snapshot = store.doc;
+  try {
+    const path = await snap.stageFile(await encodeDoc(snapshot));
+    staged = { path, dirty: snapshot !== store.doc };
+  } catch (err) {
+    console.error('[snapmate] 暂存图渲染失败:', err);
+  }
+}
+
+function dragHandle(): HTMLButtonElement {
+  const b = actButton('drag', '拖出', () => undefined, 'act-drag', '按住拖到其他应用');
+  b.draggable = true;
+  b.addEventListener('dragstart', (e) => {
+    e.preventDefault(); // HTML5 拖拽换成系统原生文件拖拽
+    const path = store && isPristine(store.doc) ? store.doc.imageKey : staged.path;
+    if (!path) {
+      toast('正在准备图片,准备好后再拖一次');
+      void warmStaged();
+      return;
+    }
+    dragOutActive = true;
+    void snap.dragOut(path);
+  });
+  b.addEventListener('dragend', () => {
+    dragOutActive = false;
+    if (staged.dirty) void warmStaged();
+  });
+  return b;
+}
+
+/** 所有文档变更的唯一入口:撤销栈 + 让暂存图失效 */
+function commit(cmd: Command): void {
+  if (!store) return;
+  store.commit(cmd);
+  markDirty();
+}
+
+function toolButton(id: Tool, icon: IconName, tip: string): HTMLButtonElement {
   const b = document.createElement('button');
   b.className = 'tb';
   b.id = `tb-${id}`;
@@ -180,7 +240,7 @@ function toolButton(id: Tool, icon: string, tip: string): HTMLButtonElement {
 }
 
 function actionButton(
-  icon: string,
+  icon: IconName,
   tip: string,
   onClick: () => void,
   id?: string,
@@ -195,14 +255,17 @@ function actionButton(
 }
 
 function actButton(
-  icon: string,
+  icon: IconName,
   label: string,
   onClick: () => void,
   id?: string,
+  tip?: string,
 ): HTMLButtonElement {
   const b = document.createElement('button');
-  b.className = 'act';
+  b.type = 'button';
+  b.className = 'act tip-up';
   if (id) b.id = id;
+  if (tip) b.dataset.tip = tip;
   b.innerHTML = `${iconSvg(icon)}<span>${label}</span>`;
   b.addEventListener('click', () => void onClick());
   return b;
@@ -309,7 +372,7 @@ function buildBgPanel(): void {
       const doc = store.doc;
       const pad = Math.round(doc.size.width / 24);
       const radius = Math.max(8, Math.round(doc.size.width / 80));
-      store.commit({
+      commit({
         type: 'setBackground',
         background: p.colors
           ? { colors: p.colors, padding: pad, radius, shadow: true }
@@ -340,7 +403,9 @@ function loadImage(path: string): Promise<HTMLImageElement> {
   });
 }
 
+let loadSeq = 0;
 async function loadIntoEditor(path: string): Promise<void> {
+  const seq = ++loadSeq;
   let img: HTMLImageElement;
   try {
     img = await loadImage(path);
@@ -348,10 +413,13 @@ async function loadIntoEditor(path: string): Promise<void> {
     console.error(err);
     return;
   }
+  // 连续截图时解码可能乱序完成:只认最新发起的那一次
+  if (seq !== loadSeq) return;
   const size = { width: img.naturalWidth, height: img.naturalHeight };
   const doc = createDoc(path, size);
   images = new Map([[path, img]]);
   store = new EditorStore(doc);
+  staged = { path: isPristine(doc) ? path : null, dirty: !isPristine(doc) };
   counter = 1;
   draft = null;
   cropDraft = null;
@@ -431,7 +499,7 @@ function finishDraft(): void {
       return; // 纯点击不产生形状
     }
   }
-  store.commit({ type: 'addShape', shape: d });
+  commit({ type: 'addShape', shape: d });
   requestRender();
 }
 
@@ -449,7 +517,7 @@ el.canvas.addEventListener('pointerdown', (e) => {
   if (tool === 'crop') {
     cropDraft = { x: pos.x, y: pos.y, width: 0, height: 0 };
   } else if (tool === 'counter') {
-    store.commit({
+    commit({
       type: 'addShape',
       shape: {
         id: newId('s'),
@@ -520,7 +588,7 @@ el.textEntry.addEventListener('keydown', (e) => {
     const [x, y] = at.split(',').map(Number);
     closeTextEntry();
     if (text && store) {
-      store.commit({
+      commit({
         type: 'addShape',
         shape: {
           id: newId('s'),
@@ -568,7 +636,7 @@ function hideCropBar(): void {
 
 function applyCrop(): void {
   if (!store || !cropDraft) return;
-  store.commit({ type: 'setCrop', rect: cropDraft });
+  commit({ type: 'setCrop', rect: cropDraft });
   cropDraft = null;
   hideCropBar();
   requestRender();
@@ -582,17 +650,16 @@ function cancelCrop(): void {
 
 /* ---------- 撤销重做 / 导出 ---------- */
 function undo(): void {
-  store?.undo();
+  if (store?.undo()) markDirty();
   requestRender();
 }
 function redo(): void {
-  store?.redo();
+  if (store?.redo()) markDirty();
   requestRender();
 }
 
-async function renderBytes(): Promise<Uint8Array> {
-  if (!store) throw new Error('没有可导出的截图');
-  const doc = store.doc;
+/** 导出与预览同源:永远走 renderDoc */
+async function encodeDoc(doc: Doc): Promise<Uint8Array> {
   const out = outputSize(doc);
   const c = document.createElement('canvas');
   c.width = Math.round(out.width);
@@ -608,8 +675,9 @@ async function renderBytes(): Promise<Uint8Array> {
 }
 
 async function doCopy(): Promise<void> {
+  if (!store) return;
   try {
-    await snap.exportCopy(await renderBytes());
+    await snap.exportCopy(await encodeDoc(store.doc));
     toast('已复制 PNG');
   } catch (err) {
     toast(`复制失败:${String(err)}`);
@@ -617,9 +685,27 @@ async function doCopy(): Promise<void> {
 }
 
 async function doSave(): Promise<{ path: string }> {
-  const r = await snap.exportSave(await renderBytes());
-  toast(`已保存 ${r.path.split('/').pop()}`);
-  return r;
+  if (!store) return { path: '' };
+  try {
+    const path = await snap.exportSaveAs(await encodeDoc(store.doc));
+    if (path) toast(`已保存 ${path.split('/').pop()}`);
+    return { path: path ?? '' };
+  } catch (err) {
+    toast(`保存失败:${String(err)}`);
+    return { path: '' };
+  }
+}
+
+/** 贴的是标注后的样子,不是原图 */
+async function doPin(): Promise<void> {
+  if (!store) return;
+  try {
+    if (isPristine(store.doc)) await snap.pin(store.doc.imageKey);
+    else await snap.pinRendered(await encodeDoc(store.doc));
+    toast('已贴在屏幕最前');
+  } catch (err) {
+    toast(`贴图失败:${String(err)}`);
+  }
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -669,6 +755,16 @@ document.addEventListener('keydown', (e) => {
     void doSave();
     return;
   }
+  if (meta && e.key.toLowerCase() === 'c') {
+    e.preventDefault();
+    void doCopy();
+    return;
+  }
+  if (meta && e.key.toLowerCase() === 'p') {
+    e.preventDefault();
+    void doPin();
+    return;
+  }
   if (e.key === 'Enter' && cropDraft) {
     e.preventDefault();
     applyCrop();
@@ -696,5 +792,6 @@ if (isTest) {
     copy: async () => {
       await doCopy();
     },
+    stagedPath: () => staged.path,
   };
 }
