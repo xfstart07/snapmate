@@ -1,0 +1,140 @@
+/**
+ * @snapmate/annotator — SnapMate 标注引擎核心。
+ *
+ * 纯 TS:零 DOM、零 Electron、零 Node API 依赖。
+ * 壳(Electron / Tauri / 任意宿主)负责底图解析与画布呈现,这里只定义
+ * 文档模型、可逆命令和几何运算。
+ */
+
+export interface Point {
+  x: number;
+  y: number;
+}
+export interface Size {
+  width: number;
+  height: number;
+}
+export interface Rect extends Point, Size {}
+
+export type ShapeKind =
+  | 'arrow'
+  | 'rect'
+  | 'ellipse'
+  | 'line'
+  | 'pencil'
+  | 'highlighter'
+  | 'text'
+  | 'counter';
+
+export interface Shape {
+  id: string;
+  kind: ShapeKind;
+  /**
+   * 图像坐标系下的几何:
+   * - pencil/highlighter:折线点集
+   * - arrow/line:起点、终点
+   * - rect/ellipse:对角两点(归一化为 x,y 为左上角)
+   * - text/counter:锚点
+   */
+  points: Point[];
+  text?: string;
+  color?: string;
+  strokeWidth?: number;
+  counterValue?: number;
+}
+
+export interface Doc {
+  id: string;
+  /** 底图的不透明引用;渲染层负责解析为实际像素 */
+  imageKey: string;
+  size: Size;
+  shapes: Shape[];
+}
+
+let seq = 0;
+
+/** 生成引擎内唯一 id。前缀用于区分实体(doc/shape/…)。 */
+export function newId(prefix = 's'): string {
+  seq += 1;
+  return `${prefix}_${seq}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function createDoc(imageKey: string, size: Size): Doc {
+  return { id: newId('doc'), imageKey, size, shapes: [] };
+}
+
+/**
+ * 每一次变更都是命令:可应用、可逆。撤销栈由调用方(编辑器 store)持有,
+ * 引擎只保证 apply(doc, cmd).undo 应用后与原 doc 结构相等。
+ */
+export type Command =
+  | { type: 'addShape'; shape: Shape; /** 插入位置;z 序还原用,缺省追加到顶层 */ index?: number }
+  | { type: 'removeShape'; id: string }
+  | { type: 'updateShape'; id: string; patch: Partial<Omit<Shape, 'id'>> };
+
+export interface Applied {
+  doc: Doc;
+  undo: Command;
+}
+
+function requireIndex(doc: Doc, id: string): number {
+  const i = doc.shapes.findIndex((s) => s.id === id);
+  if (i < 0) throw new Error(`shape 不存在: ${id}`);
+  return i;
+}
+
+export function apply(doc: Doc, cmd: Command): Applied {
+  switch (cmd.type) {
+    case 'addShape': {
+      const at =
+        cmd.index === undefined || cmd.index > doc.shapes.length
+          ? doc.shapes.length
+          : Math.max(cmd.index, 0);
+      const shapes = [...doc.shapes];
+      shapes.splice(at, 0, cmd.shape);
+      return {
+        doc: { ...doc, shapes },
+        undo: { type: 'removeShape', id: cmd.shape.id },
+      };
+    }
+
+    case 'removeShape': {
+      const i = requireIndex(doc, cmd.id);
+      const shape = doc.shapes[i];
+      return {
+        doc: { ...doc, shapes: doc.shapes.filter((s) => s.id !== cmd.id) },
+        undo: { type: 'addShape', shape, index: i },
+      };
+    }
+
+    case 'updateShape': {
+      const i = requireIndex(doc, cmd.id);
+      const prev = doc.shapes[i];
+      const next: Shape = { ...prev, ...cmd.patch, id: prev.id };
+      const undoPatch: Partial<Omit<Shape, 'id'>> = {};
+      const sink = undoPatch as Record<string, unknown>;
+      for (const k of Object.keys(cmd.patch) as (keyof Omit<Shape, 'id'>)[]) {
+        sink[k] = prev[k];
+      }
+      return {
+        doc: { ...doc, shapes: doc.shapes.map((s, j) => (j === i ? next : s)) },
+        undo: { type: 'updateShape', id: prev.id, patch: undoPatch },
+      };
+    }
+  }
+}
+
+/** 结构相等(JSON 语义;undefined 键在 stringify 时被剔除)。 */
+export function shapesEqual(a: Shape, b: Shape): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** 把对角两点归一化为左上角 + 宽高的矩形。 */
+export function normalizeRect(a: Point, b: Point): Rect {
+  return {
+    x: Math.min(a.x, b.x),
+    y: Math.min(a.y, b.y),
+    width: Math.abs(a.x - b.x),
+    height: Math.abs(a.y - b.y),
+  };
+}

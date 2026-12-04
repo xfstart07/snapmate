@@ -1,0 +1,32 @@
+# SnapMate 协作规范(面向 AI/人类贡献者)
+
+## 目标
+
+CleanShot X 风格的截图·标注·录屏工具,目标 200%:对标功能 100% 正常(以真机 e2e 为准)+ 超出项(见 README 清单)。
+
+## 架构铁律
+
+1. `packages/annotator` 是纯 TS 引擎:零 DOM、零 Electron、零 Node API 依赖。它不 import 壳,壳 import 它。
+2. 状态 owner 唯一:历史/贴图/录制/设置归 main 进程服务;文档模型归编辑器 store;renderer 之间不互访,只走 `packages/shared` 里的类型化 IPC 契约。
+3. 渲染同源:编辑器预览与导出必须走同一条 `renderDoc` 渲染路径,不允许出现两套绘制代码。
+4. 每个变更都是可逆命令(addShape/removeShape/updateShape),撤销栈由调用方持有。
+5. 不经用户同意,任何功能不得默认外传数据(分享默认关闭,上传需显式配置)。
+
+## 命令
+
+```bash
+pnpm dev / build / test / e2e / typecheck
+```
+
+- 单元测试:vitest,各包自带配置(desktop 只收 `src/**/*.test.ts`,不得误跑 e2e)
+- e2e:Playwright `_electron.launch` 驱动真实产物,本地真机执行
+
+## 完成定义
+
+实现 + 测试证明 + 真机验证,三者齐备才算完成。提交前跑 `pnpm typecheck && pnpm test`。e2e 因权限跳过时,必须在输出中显式说明,不得静默。
+
+## 风格
+
+- 直接、简洁;拒绝过度抽象,能用平台 API 就不自造
+- 注释解释"为什么",不解释"是什么"
+- 中文交流与文档;标识符用英文

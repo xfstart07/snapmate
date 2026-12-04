@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data:"
+    />
+    <title>SnapMate</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>SnapMate</h1>
+      <span id="info"></span>
+    </header>
+    <main>
+      <div id="toolbar">
+        <button id="cap">捕获屏幕</button>
+        <span id="hint">M0 骨架:全屏截图 → 编辑器 · 区域 overlay 随后加入</span>
+      </div>
+      <div id="stage">
+        <img id="shot" alt="截图预览" hidden />
+      </div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

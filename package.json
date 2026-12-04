@@ -1,0 +1,19 @@
+{
+  "name": "snapmate",
+  "private": true,
+  "version": "0.1.0",
+  "description": "CleanShot X 风格的开源截图 · 标注 · 录屏工具",
+  "scripts": {
+    "dev": "pnpm --filter snapmate-desktop dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "e2e": "pnpm --filter snapmate-desktop e2e"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  }
+}

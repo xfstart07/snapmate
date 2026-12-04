@@ -1,0 +1,8 @@
+packages:
+  - apps/*
+  - packages/*
+
+# electron 的 postinstall 需要下载平台二进制,pnpm 默认拦截,须显式放行
+onlyBuiltDependencies:
+  - electron
+

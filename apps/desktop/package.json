@@ -1,0 +1,27 @@
+{
+  "name": "snapmate-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SnapMate Electron 桌面应用",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "test": "vitest run",
+    "e2e": "electron-vite build && playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11",
+    "electron": "^45.6.1",
+    "electron-vite": "^6.0.0",
+    "playwright": "^1.65.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@snapmate/annotator": "workspace:*",
+    "@snapmate/shared": "workspace:*"
+  }
+}
