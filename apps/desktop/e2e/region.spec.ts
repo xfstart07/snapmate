@@ -56,6 +56,57 @@ test('区域截图:拖选 → 编辑器打开裁剪结果', async () => {
   expect(dims.w).toBeGreaterThan(0);
   expect(dims.h).toBeGreaterThan(0);
 
+  // 默认动作:截图应已复制到剪贴板(main 进程异步写,轮询直到出现;
+  // types 在主进程侧转成数组,跨 evaluate 边界序列化更稳)
+  await expect
+    .poll(
+      async () => {
+        const types = await app.evaluate(({ clipboard }) =>
+          clipboard
+            .read()
+            .then((items) =>
+              items.map((item) => Array.from(item.types ?? [])),
+            ),
+        );
+        return types.some((list) => list.includes('image/png'));
+      },
+      { timeout: 5000, intervalMs: 300 },
+    )
+    .toBe(true);
+
+  await app.close();
+});
+
+test('全屏截图:触发 → 编辑器收到整屏图', async () => {
+  const app = await launch();
+  const editor = await app.firstWindow();
+  await expect(editor).toHaveTitle('SnapMate');
+
+  const granted = await app.evaluate(() =>
+    (globalThis as unknown as { __snapmateTest: TestHook }).__snapmateTest.screenAccessGranted(),
+  );
+  test.skip(!granted, '本机未授予屏幕录制权限(System Settings → 隐私与安全性),截屏链路用例跳过');
+
+  await app.evaluate(() =>
+    (globalThis as unknown as { __snapmateTest: TestHook }).__snapmateTest.captureFullscreenToEditor(),
+  );
+
+  await editor.waitForSelector('#shot:not([hidden])', { timeout: 15000 });
+  await editor.waitForFunction(
+    () => {
+      const img = document.querySelector('#shot') as HTMLImageElement | null;
+      return !!img && img.complete && img.naturalWidth > 0;
+    },
+    undefined,
+    { timeout: 15000 },
+  );
+  const dims = await editor.evaluate(() => {
+    const img = document.querySelector('#shot') as HTMLImageElement;
+    return { w: img.naturalWidth, h: img.naturalHeight };
+  });
+  expect(dims.w).toBeGreaterThan(100);
+  expect(dims.h).toBeGreaterThan(100);
+
   await app.close();
 });
 

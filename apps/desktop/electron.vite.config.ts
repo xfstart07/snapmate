@@ -14,6 +14,7 @@ export default defineConfig({
         input: {
           index: resolve('src/preload/index.ts'),
           overlay: resolve('src/preload/overlay.ts'),
+          picker: resolve('src/preload/picker.ts'),
         },
       },
     },
@@ -22,8 +23,9 @@ export default defineConfig({
     build: {
       rollupOptions: {
         input: {
-          editor: resolve('src/renderer/index.html'),
+          index: resolve('src/renderer/index.html'),
           overlay: resolve('src/renderer/overlay/index.html'),
+          picker: resolve('src/renderer/picker/index.html'),
         },
       },
     },

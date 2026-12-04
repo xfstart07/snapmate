@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: file:"
+    />
+    <title>窗口截图</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: -apple-system, 'PingFang SC', sans-serif;
+        background: #101014;
+        color: #e8e8ee;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 16px;
+        border-bottom: 1px solid #26262e;
+      }
+      h1 {
+        font-size: 14px;
+        margin: 0;
+      }
+      #hint {
+        color: #6f6f7c;
+        font-size: 12px;
+      }
+      #grid {
+        flex: 1;
+        overflow: auto;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 12px;
+        padding: 16px;
+      }
+      .card {
+        background: #1a1a21;
+        border: 1px solid #2a2a33;
+        border-radius: 8px;
+        padding: 8px;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .card:hover {
+        border-color: #4d9fff;
+        background: #20202a;
+      }
+      .card canvas.thumb {
+        width: 100%;
+        border-radius: 4px;
+        background: #000;
+        object-fit: contain;
+        max-height: 150px;
+      }
+      .card .meta {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        overflow: hidden;
+      }
+      .card .meta img {
+        width: 16px;
+        height: 16px;
+      }
+      .card .meta span {
+        font-size: 12px;
+        color: #b8b8c4;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #empty {
+        color: #6f6f7c;
+        font-size: 13px;
+        padding: 24px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>选择要截取的窗口</h1>
+      <span id="hint">Esc 取消</span>
+    </header>
+    <div id="grid"></div>
+    <div id="empty" hidden>没有找到可截取的窗口</div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

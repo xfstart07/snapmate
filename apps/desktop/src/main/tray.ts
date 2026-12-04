@@ -8,6 +8,7 @@ import { APP_NAME } from '@snapmate/shared';
 export function createTray(
   onRegionCapture: () => void,
   onFullscreenCapture: () => void,
+  onWindowCapture: () => void,
 ): Tray {
   const tray = new Tray(nativeImage.createEmpty());
   if (process.platform === 'darwin') tray.setTitle('◎');
@@ -15,6 +16,7 @@ export function createTray(
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: '区域截图 Cmd+Shift+A', click: onRegionCapture },
+      { label: '窗口截图 Cmd+Shift+W', click: onWindowCapture },
       { label: '捕获屏幕(全屏)', click: onFullscreenCapture },
       { type: 'separator' },
       { label: `退出 ${APP_NAME}`, click: () => app.quit() },

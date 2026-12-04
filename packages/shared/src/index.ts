@@ -57,3 +57,40 @@ export function scaleRect(r: Rect, factor: number): Rect {
     height: Math.round(r.height * factor),
   };
 }
+
+/* ---------- 窗口截图契约 ---------- */
+
+/** 某显示器的整屏冻结截图 */
+export interface ShotInfo {
+  displayId: number;
+  /** 截图 PNG 绝对路径 */
+  path: string;
+  /** 显示器全局边界(点) */
+  bounds: Rect;
+  scaleFactor: number;
+}
+
+/** 可截取的窗口(全局点坐标) */
+export interface WindowEntry {
+  id: number; // CGWindowID
+  title: string;
+  owner: string;
+  bounds: Rect;
+  displayId: number;
+}
+
+export interface PickerPayload {
+  shots: ShotInfo[];
+  windows: WindowEntry[];
+}
+
+/**
+ * 窗口选择器桥(preload 挂到 window.snapmatePicker)。
+ * confirm 复用 OverlayConfirmPayload:rect 为窗口相对其显示器截图的点坐标。
+ */
+export interface PickerBridge {
+  ready(): void;
+  onPayload(cb: (payload: PickerPayload) => void): void;
+  confirm(payload: OverlayConfirmPayload, png: Uint8Array): void;
+  cancel(): void;
+}

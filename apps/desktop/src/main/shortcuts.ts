@@ -1,14 +1,24 @@
 import { globalShortcut } from 'electron';
 
-const CAPTURE_HOTKEY = 'CommandOrControl+Shift+A';
+const HOTKEYS: Array<{ accel: string; run: () => void }> = [];
 
-export function registerShortcuts(capture: () => void): void {
-  const ok = globalShortcut.register(CAPTURE_HOTKEY, capture);
-  if (!ok) {
-    console.warn(`[snapmate] 热键 ${CAPTURE_HOTKEY} 注册失败,可能被其他应用占用`);
+export function registerShortcuts(
+  regionCapture: () => void,
+  windowCapture: () => void,
+): void {
+  HOTKEYS.push(
+    { accel: 'CommandOrControl+Shift+A', run: regionCapture },
+    { accel: 'CommandOrControl+Shift+W', run: windowCapture },
+  );
+  for (const { accel, run } of HOTKEYS) {
+    const ok = globalShortcut.register(accel, run);
+    if (!ok) {
+      console.warn(`[snapmate] 热键 ${accel} 注册失败,可能被其他应用占用`);
+    }
   }
 }
 
 export function unregisterShortcuts(): void {
   globalShortcut.unregisterAll();
+  HOTKEYS.length = 0;
 }

@@ -1,5 +1,5 @@
-import { app, BrowserWindow } from 'electron';
-import { writeFile } from 'node:fs/promises';
+import { app, clipboard, ClipboardItem, BrowserWindow } from 'electron';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { APP_NAME } from '@snapmate/shared';
 import { captureDir, captureTo } from './capture';
@@ -12,10 +12,12 @@ import {
 } from './permissions';
 import { registerShortcuts, unregisterShortcuts } from './shortcuts';
 import { createTray } from './tray';
+import { WindowCaptureManager } from './windowCapture';
 
 let editorWindow: BrowserWindow | null = null;
 let quitting = false;
 const overlayManager = new OverlayManager();
+const windowCapture = new WindowCaptureManager();
 
 function createEditorWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -38,7 +40,17 @@ function createEditorWindow(): BrowserWindow {
   return win;
 }
 
+/** 默认动作:截图即复制到剪贴板(CleanShot 行为;后续进设置可关) */
+async function copyPngToClipboard(path: string): Promise<void> {
+  const png = await readFile(path);
+  const blob = new Blob([png], { type: 'image/png' });
+  await clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+}
+
 function showInEditor(path: string): void {
+  copyPngToClipboard(path).catch((err) => {
+    console.error('[snapmate] 复制剪贴板失败:', err);
+  });
   editorWindow?.webContents.send('capture:image', path);
   editorWindow?.show();
   editorWindow?.focus();
@@ -84,12 +96,33 @@ async function runRegionCapture(): Promise<void> {
   }
 }
 
+/** 窗口截图:picker 选窗口 → getUserMedia 抓帧 → 编辑器 */
+async function runWindowCapture(): Promise<void> {
+  const isTest = process.env['SNAPMATE_TEST'] === '1';
+  const granted = isTest ? screenAccessProbe() : await requestScreenAccess();
+  if (!granted) {
+    console.error('[snapmate] 无屏幕录制权限,取消窗口截屏');
+    if (!isTest) await warnNoScreenAccess();
+    return;
+  }
+  try {
+    const png = await windowCapture.start();
+    if (!png) return; // 取消或无窗口
+    const dir = await captureDir();
+    const path = join(dir, `win-${Date.now()}.png`);
+    await writeFile(path, png);
+    showInEditor(path);
+  } catch (err) {
+    console.error('[snapmate] 窗口截屏失败:', err);
+  }
+}
+
 app.setName(APP_NAME);
 
 app.whenReady().then(() => {
   editorWindow = createEditorWindow();
-  createTray(runRegionCapture, captureFullscreenToEditor);
-  registerShortcuts(runRegionCapture);
+  createTray(runRegionCapture, captureFullscreenToEditor, runWindowCapture);
+  registerShortcuts(runRegionCapture, runWindowCapture);
   registerIpc(() => editorWindow);
 
   // e2e 钩子:仅测试环境暴露触发入口,避免 e2e 依赖全局热键
@@ -97,6 +130,7 @@ app.whenReady().then(() => {
     (globalThis as Record<string, unknown>)['__snapmateTest'] = {
       runRegionCapture: () => void runRegionCapture(),
       captureFullscreenToEditor: () => void captureFullscreenToEditor(),
+      runWindowCapture: () => void runWindowCapture(),
       screenAccessGranted: () => screenAccessProbe(),
     };
   }

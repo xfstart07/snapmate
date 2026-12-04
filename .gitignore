@@ -1,6 +1,7 @@
 node_modules/
 out/
 dist/
+apps/desktop/native/
 *.log
 .DS_Store
 test-results/
