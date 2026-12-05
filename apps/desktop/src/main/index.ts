@@ -186,6 +186,26 @@ async function captureScrollFrame(target: ScrollTarget): Promise<RawFrame> {
   const height = Math.min(Math.round(target.bounds.height * scale), size.height - y);
   if (width <= 0 || height <= 0) throw new Error('目标窗口不在屏幕内');
   const bitmap = image.crop({ x, y, width, height }).toBitmap();
+  // 窗口底角是圆角,圆角外是桌面像素;拼接时这些底行会被追加到画布中段,
+  // 在接缝处留下黑块。用圆角上方的干净行填掉两个小方块(12pt 见方)。
+  const corner = Math.min(
+    Math.round(12 * scale),
+    Math.floor(height / 4),
+    Math.floor(width / 4),
+  );
+  if (corner > 0) {
+    const bytesPerRow = width * 4;
+    const src = (height - corner - 1) * bytesPerRow;
+    for (let y = height - corner; y < height; y++) {
+      const dst = y * bytesPerRow;
+      bitmap.copyWithin(dst, src, src + corner * 4);
+      bitmap.copyWithin(
+        dst + (width - corner) * 4,
+        src + (width - corner) * 4,
+        src + width * 4,
+      );
+    }
+  }
   return {
     data: new Uint8Array(bitmap.buffer, bitmap.byteOffset, bitmap.byteLength),
     width,
@@ -622,6 +642,14 @@ app.whenReady().then(() => {
       ocrPending: () => ocr.pendingCount(),
       historySearch: (q: string) =>
         searchHistory(history, ocr, q).map((e) => ({ id: e.id, snippet: e.snippet })),
+      historyList: () =>
+        history.list().map((e) => ({
+          id: e.id,
+          path: e.path,
+          source: e.source,
+          width: e.width,
+          height: e.height,
+        })),
       importIntoHistory: (p: string) => {
         const entry = history.import(p);
         return entry ? { id: entry.id } : null;

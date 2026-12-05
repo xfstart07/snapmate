@@ -65,6 +65,13 @@ body {
   gap: 2px;
 }
 
+/* 控制条是 focusable:false 的面板,键盘永远进不来;加载时 Chromium 仍会把
+   第一个按钮标成 focus-visible,蓝环会一直亮着。这里的键盘焦点没有意义,直接不画 */
+.bar .tb:focus,
+.bar .tb:focus-visible {
+  outline: none;
+}
+
 /* 文字按钮:控制条里按钮少,用带文字的比一排图标更好认 */
 /* .tb 默认是 grid(图标居中);带文字的按钮改成 flex 横排 */
 .bar .tb[data-action='start'],

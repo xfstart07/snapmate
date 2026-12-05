@@ -1,4 +1,5 @@
 import type { PickerBridge, PickerPayload, Rect, ShotInfo, WindowEntry } from '@snapmate/shared';
+import { iconSvg } from '../../shared/icons';
 
 declare global {
   interface Window {
@@ -16,8 +17,12 @@ const hint = document.querySelector<HTMLElement>('#hint')!;
 if (scrollMode) {
   document.title = '滚动截图';
   document.querySelector('h1')!.textContent = '选择要滚动截取的窗口';
-  empty.textContent = '没有找到可滚动截取的窗口';
+  document.querySelector('#emptyText')!.textContent = '没有找到可滚动截取的窗口';
 }
+// 空状态给一个内联图标,和 HUD/设置的空状态保持一致
+const emptyGlyph = document.createElement('span');
+emptyGlyph.innerHTML = iconSvg('image');
+empty.prepend(emptyGlyph);
 
 let payload: PickerPayload | null = null;
 const shots = new Map<number, { info: ShotInfo; img: HTMLImageElement }>();
@@ -72,23 +77,30 @@ function render(next: PickerPayload): void {
   empty.hidden = next.windows.length > 0;
   for (const entry of next.windows) {
     const shot = shots.get(entry.displayId);
-    const card = document.createElement('div');
+    // 用 button:键盘可聚焦、回车即选,样式全部走 .card
+    const card = document.createElement('button');
+    card.type = 'button';
     card.className = 'card';
+    card.title = `${entry.owner} — ${entry.title}`;
 
-    if (shot) {
-      const thumb = crop(entry, shot.img, shot.info, 320);
-      if (thumb) {
-        thumb.className = 'thumb';
-        card.appendChild(thumb);
-      }
+    let thumb: HTMLCanvasElement | null = null;
+    if (shot) thumb = crop(entry, shot.img, shot.info, 320);
+    if (thumb) {
+      thumb.className = 'thumb';
+      card.appendChild(thumb);
+    } else {
+      card.classList.add('no-thumb');
     }
 
     const meta = document.createElement('div');
     meta.className = 'meta';
-    const label = document.createElement('span');
-    label.textContent = entry.owner ? `${entry.owner} — ${entry.title}` : entry.title;
-    label.title = label.textContent;
-    meta.appendChild(label);
+    const owner = document.createElement('span');
+    owner.className = 'owner';
+    owner.textContent = entry.owner || '未知应用';
+    const title = document.createElement('span');
+    title.className = 'title';
+    title.textContent = entry.title || '未命名窗口';
+    meta.append(owner, title);
     card.appendChild(meta);
 
     card.addEventListener('click', () => void choose(entry));

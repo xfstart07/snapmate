@@ -88,6 +88,47 @@ function makeHeaderFrame(
   return { data, width, height: frameH };
 }
 
+/** 周期行内容(表格/列表):等宽行 + 交替底色,行号编成小色块;返回整页字节 */
+function makeRowsDoc(
+  width: number,
+  rowH: number,
+  rows: number,
+  markWidth: number,
+): Uint8Array {
+  const data = new Uint8Array(rows * rowH * width * 4);
+  for (let row = 0; row < rows; row++) {
+    const base = row % 2 === 0 ? 250 : 240;
+    for (let y = row * rowH; y < (row + 1) * rowH; y++) {
+      // 行内再按像素行做 8 级渐变:真实文字/抗锯齿几乎不会让相邻像素行完全相同,
+      // 若行内完全均匀,步长不是行高整数倍时内容本身就有歧义(1px 偏移不可分辨)
+      const shade = base - (y % rowH) * 8;
+      for (let x = 0; x < width; x++) {
+        const o = (y * width + x) * 4;
+        data[o] = shade;
+        data[o + 1] = shade;
+        data[o + 2] = 255;
+        data[o + 3] = 255;
+      }
+    }
+    // 行号低 8 位 → 8 个色块;错位的周期候选对不上这些块
+    for (let bit = 0; bit < 8; bit++) {
+      if ((row >> bit) & 1) {
+        const x0 = 1 + bit * (markWidth + 1);
+        // 标记铺满整行高度:行高只有 2px 时留边距会把标记裁没,内容退化成纯周期条纹
+        for (let y = row * rowH; y < (row + 1) * rowH; y++) {
+          for (let x = x0; x < Math.min(width, x0 + markWidth); x++) {
+            const o = (y * width + x) * 4;
+            data[o] = 10;
+            data[o + 1] = 10;
+            data[o + 2] = 12;
+          }
+        }
+      }
+    }
+  }
+  return data;
+}
+
 describe('stitchAppend 合成滚动', () => {
   it('两帧已知偏移:appended 恰为步长,画布逐字节等于文档前缀', () => {
     const width = 64;
@@ -225,6 +266,48 @@ describe('stitchAppend 合成滚动', () => {
     expect(final.height).toBe(cap);
   });
 
+  it('周期行内容(表格/列表):步长不落在行周期上时精确追加,不被假重叠吞掉', () => {
+    // e2e 真机回归:等宽行 + 交替底色,图案每隔两行重复。旧实现取「第一个达标的
+    // 重叠」,错位候选在重复图案上凑出低平均差,640px 的滚动只追加了 28px。
+    const width = 96;
+    const frameH = 160;
+    const rowH = 10;
+    const step = 64; // 不落在行周期(20 行)上
+    const doc = makeRowsDoc(width, rowH, Math.ceil((frameH + step) / rowH) + 2, 4);
+    const { state, appended } = stitchAppend(
+      stitchInit(sliceDoc(doc, width, 0, frameH)),
+      sliceDoc(doc, width, step, frameH),
+    );
+    expect(appended).toBe(step);
+    expect(bytesEqual(state.data, doc.subarray(0, (frameH + step) * width * 4))).toBe(true);
+  });
+
+  it('右缘滚动条滑块移动不影响判定:真重叠仍是最低分', () => {
+    // 真机回归:两帧内容位移 8 行,右缘的滚动条滑块每帧都在动。旧实现把滑块
+    // 算进平均差,真重叠 1.12 反而高于错位候选 0.90,拼接选中了假重叠。
+    const width = 120;
+    const frameH = 96;
+    const step = 8;
+    const doc = makeDoc(frameH + step, width);
+    const overlay = (frame: RawFrame, top: number): RawFrame => {
+      const data = frame.data.slice();
+      for (let y = top; y < Math.min(frameH, top + 24); y++) {
+        for (let x = width - 5; x < width; x++) {
+          const o = (y * width + x) * 4;
+          data[o] = 120;
+          data[o + 1] = 120;
+          data[o + 2] = 120;
+          data[o + 3] = 255;
+        }
+      }
+      return { data, width, height: frame.height };
+    };
+    const first = overlay(sliceDoc(doc, width, 0, frameH), 8);
+    const second = overlay(sliceDoc(doc, width, step, frameH), 40);
+    const { appended } = stitchAppend(stitchInit(first), second);
+    expect(appended).toBe(step);
+  });
+
   it('maxCanvasHeight 不足时截断追加,到顶后判 0', () => {
     const width = 64;
     const frameH = 80;
@@ -309,6 +392,30 @@ describe('stitchAppend 属性(fast-check)', () => {
           const again = stitchAppend(state, frame1);
           expect(again.appended).toBe(0);
           expect(again.state.height).toBe(frameH + step);
+        },
+      ),
+    );
+  });
+
+  it('周期行内容:任意行高/步长,只要真重叠还在候选区间内就精确追加', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 40, max: 80 }), // 宽度
+        fc.integer({ min: 60, max: 120 }), // 帧高
+        fc.integer({ min: 2, max: 12 }), // 行高
+        fc.integer({ min: 1, max: 50 }), // 原始步长
+        (width, frameH, rowH, rawStep) => {
+          const maxStep = frameH - Math.floor(0.15 * frameH) - 1;
+          const step = ((rawStep - 1) % maxStep) + 1;
+          const markWidth = 4; // ≥ 采样列步长,保证每个行号位都能被采到
+          const rows = Math.ceil((frameH + step) / rowH) + 2;
+          const doc = makeRowsDoc(width, rowH, rows, markWidth);
+          const { state, appended } = stitchAppend(
+            stitchInit(sliceDoc(doc, width, 0, frameH)),
+            sliceDoc(doc, width, step, frameH),
+          );
+          expect(appended).toBe(step);
+          expect(state.height).toBe(frameH + step);
         },
       ),
     );

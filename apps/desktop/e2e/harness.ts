@@ -1,7 +1,7 @@
 import { expect, test as base, type ElectronApplication, type Page } from '@playwright/test';
 import { _electron as electron } from 'playwright';
 import path from 'node:path';
-import type { HudAction, Settings } from '@snapmate/shared';
+import type { CaptureSource, HudAction, ScrollAction, Settings } from '@snapmate/shared';
 import type { HudState } from '../src/main/hud';
 import type { PostedEvent } from '../src/main/shieldProtocol';
 
@@ -45,6 +45,29 @@ export interface TestHook {
   ocrText(path: string): Promise<string[]>;
   /** 历史文字搜索(OCR 索引);命中条目带图中命中处的摘要 */
   historySearch(q: string): Promise<Array<{ id: string; snippet?: string }>>;
+  /** 历史全量(按时间倒序),来源/尺寸取自文件本身 */
+  historyList(): Array<{
+    id: string;
+    path: string;
+    source: CaptureSource | 'unknown';
+    width: number;
+    height: number;
+  }>;
+  /** 滚动截图:托盘同款入口(选窗 → 控制条待命) */
+  runScrollCapture(): void;
+  /** 滚动截图状态机当前状态与进度 */
+  scrollState(): { kind: string; frames: number; height: number };
+  /** 滚动截图:跳过 picker,直接用已知窗口进入待命 */
+  scrollArm(target: {
+    id: number;
+    pid: number;
+    bounds: { x: number; y: number; width: number; height: number };
+    displayId: number;
+  }): Promise<void>;
+  /** 滚动截图控制条动作(与页面按钮同一条入口) */
+  scrollAction(action: ScrollAction): Promise<void>;
+  /** 滚动截图取消 */
+  scrollCancel(): Promise<void>;
   /** 还在后台排队等 OCR 索引的条数 */
   ocrPending(): number;
   /** 把一张 PNG 导入历史 */

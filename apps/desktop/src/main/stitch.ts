@@ -46,25 +46,41 @@ export function stitchInit(frame: RawFrame): StitchState {
  * 候选重叠 o(新帧顶部 o 行 vs 画布底部 o 行)的采样比对:
  * 条带取帧的 [headerRows, o) 行——表头不参与,否则恒亮的粘性表头
  * 会对着画布中段的内容求差,把本来对齐的真重叠也判成失配;
- * 行步长 2、列步长 4 像素,逐字节累计绝对差。
+ * 行步长 2、列步长 2 像素,逐字节累计绝对差:列采样太稀会和窄条纹混叠,
+ * 让错位候选在采样点上看不出差别(实测步长 4 会漏掉 2px 宽的行标记)。
  * 提前退出用下界判断(sum 超过 maxDiff × 总采样数则 MAD 必然超标),
  * 不是启发式:不会误杀真匹配,却让错位的错误候选只扫零头。
  */
-function overlapMatches(
+/**
+ * 候选重叠 o(新帧顶部 o 行 vs 画布底部 o 行)的采样比对,返回平均绝对差(MAD)。
+ * 条带取帧的 [headerRows, o) 行——表头不参与,否则恒亮的粘性表头
+ * 会对着画布中段的内容求差,把本来对齐的真重叠也判成失配;
+ * 行步长 2、列步长 2 像素,逐字节累计绝对差:列采样太稀会和窄条纹混叠,
+ * 让错位候选在采样点上看不出差别(实测步长 4 会漏掉 2px 宽的行标记)。
+ * 右缘一窄条不参与匹配:滚动条滑块每帧都在动,且与内容无关,
+ * 实测会把真重叠的分数(1.12)抬到比错位候选(0.90)还高。
+ * limit 是当前最优分:累计和一旦超过「limit × 总采样数」就提前退出,
+ * 这个候选无论如何都不可能更优,不是启发式近似。
+ */
+function overlapScore(
   canvas: StitchState,
   frame: RawFrame,
   o: number,
   headerRows: number,
-  maxDiff: number,
-): boolean {
+  limit: number,
+): number {
   const rowBytes = canvas.width * 4;
-  const budget =
-    maxDiff * Math.ceil((o - headerRows) / 2) * Math.ceil(canvas.width / 4) * 4;
+  const edge = Math.min(64, Math.ceil(canvas.width * 0.05));
+  const sampleWidth = Math.max(1, canvas.width - edge);
+  const samplesPerRow = Math.ceil(sampleWidth / 2);
+  const maxSum =
+    limit * Math.ceil((o - headerRows) / 2) * samplesPerRow * 4;
   let sum = 0;
+  let count = 0;
   for (let r = headerRows; r < o; r += 2) {
     const canvasOff = (canvas.height - o + r) * rowBytes;
     const frameOff = r * rowBytes;
-    for (let x = 0; x < canvas.width; x += 4) {
+    for (let x = 0; x < sampleWidth; x += 2) {
       const c = canvasOff + x * 4;
       const f = frameOff + x * 4;
       sum +=
@@ -73,9 +89,10 @@ function overlapMatches(
         Math.abs(canvas.data[c + 2] - frame.data[f + 2]) +
         Math.abs(canvas.data[c + 3] - frame.data[f + 3]);
     }
-    if (sum > budget) return false;
+    count += samplesPerRow * 4;
+    if (sum > maxSum) return Number.POSITIVE_INFINITY;
   }
-  return true;
+  return count === 0 ? Number.POSITIVE_INFINITY : sum / count;
 }
 
 export function stitchAppend(
@@ -107,23 +124,32 @@ export function stitchAppend(
   // 候选下界:重叠低于比例下限时证据不足;可比区不足一行(候选全落在表头内)同样无从判定
   const minO = Math.max(Math.ceil(minOverlapRatio * frame.height), headerRows + 1);
   const maxO = Math.min(state.height, frame.height);
-  // 从最大重叠往下找,第一个达标的就是「满足阈值的最大重叠」:
-  // 重叠越大重复内容越少,也越不容易把已拼过的内容再拼一遍
+  // 取「分数最低」的重叠,而不是第一个达标的:列表/表格这类周期性内容
+  // (等宽行、交替底色)会在错位的候选上凑出很低的平均差,先到先得会选中
+  // 假重叠,把整段滚动内容几乎全部丢掉。同分时保留更大的重叠(先遇到的),
+  // 既少拼重复内容,也避免把已拼过的行再拼一遍。
+  let bestO = 0;
+  let bestScore = maxDiff;
   for (let o = maxO; o >= minO; o--) {
-    if (overlapMatches(state, frame, o, headerRows, maxDiff)) {
-      const appended = Math.min(frame.height - o, room);
-      if (appended <= 0) return { state, appended: 0 }; // 完全重叠:没有新内容
-      const data = new Uint8Array((state.height + appended) * rowBytes);
-      data.set(state.data);
-      data.set(
-        frame.data.subarray(o * rowBytes, (o + appended) * rowBytes),
-        state.height * rowBytes,
-      );
-      return {
-        state: { data, width: state.width, height: state.height + appended },
-        appended,
-      };
+    const score = overlapScore(state, frame, o, headerRows, bestScore);
+    if (score <= bestScore && (bestO === 0 || score < bestScore)) {
+      bestO = o;
+      bestScore = score;
     }
+    // 逐字节完全一致已是理论最优,更小的候选只可能同分,按规则不会替换
+    if (bestScore === 0) break;
   }
-  return { state, appended: 0 };
+  if (bestO === 0) return { state, appended: 0 };
+  const appended = Math.min(frame.height - bestO, room);
+  if (appended <= 0) return { state, appended: 0 }; // 完全重叠:没有新内容
+  const data = new Uint8Array((state.height + appended) * rowBytes);
+  data.set(state.data);
+  data.set(
+    frame.data.subarray(bestO * rowBytes, (bestO + appended) * rowBytes),
+    state.height * rowBytes,
+  );
+  return {
+    state: { data, width: state.width, height: state.height + appended },
+    appended,
+  };
 }
