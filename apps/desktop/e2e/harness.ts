@@ -1,6 +1,7 @@
 import { expect, test as base, type ElectronApplication, type Page } from '@playwright/test';
 import { _electron as electron } from 'playwright';
 import path from 'node:path';
+import type { Settings } from '@snapmate/shared';
 import type { PostedEvent } from '../src/main/shieldProtocol';
 
 /**
@@ -15,6 +16,12 @@ export interface TestHook {
   captureFullscreenToEditor(): void;
   runWindowCapture(): void;
   openHistory(): void;
+  /** 打开设置窗口(原生托盘菜单在测试环境不建,只能走钩子) */
+  openSettings(): void;
+  /** main 侧当前的完整设置 */
+  getSettings(): Settings;
+  /** main 侧改设置(与托盘/设置页同一条 store 路径) */
+  setSettings(patch: Partial<Settings>): Settings;
   pinLastCapture(): void;
   screenAccessGranted(): boolean;
   /** 主进程视角的窗口数(不受 Playwright 窗口绑定清理时序影响) */
