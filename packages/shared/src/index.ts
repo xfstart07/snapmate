@@ -17,6 +17,15 @@ export const SOURCE_LABEL: Record<CaptureSource | 'unknown', string> = {
   unknown: '其他',
 };
 
+/**
+ * 用户设置:main 是唯一 owner,renderer 只读快照、发意图。
+ * 新增设置项 = 这里加字段 + main/settings.ts 的校验表加一行。
+ */
+export interface Settings {
+  /** 历史保留天数;0 = 永久 */
+  historyDays: number;
+}
+
 /** main 暴露给 renderer 的桥(由 preload 通过 contextBridge 挂到 window.snapmate) */
 export interface SnapmateBridge {
   getInfo(): Promise<AppInfo>;
@@ -68,6 +77,12 @@ export interface SnapmateBridge {
   pathForFile(file: unknown): string;
   /** 停止录制并打开结果窗口 */
   stopRecording(): Promise<RecordingResult>;
+  /** 读取完整设置(每次都是新快照) */
+  getSettings(): Promise<Settings>;
+  /** 只改传进来的字段,返回合并后的完整设置 */
+  setSettings(patch: Partial<Settings>): Promise<Settings>;
+  /** main 落盘后广播;返回取消订阅 */
+  onSettingsChanged(cb: (settings: Settings) => void): () => void;
 }
 
 /** 录制服务的结果 */

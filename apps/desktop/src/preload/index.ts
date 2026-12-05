@@ -4,6 +4,7 @@ import type {
   CaptureResult,
   CaptureSource,
   RecordingResult,
+  Settings,
   SnapmateBridge,
 } from '@snapmate/shared';
 
@@ -55,6 +56,15 @@ const bridge: SnapmateBridge = {
     }
   },
   stopRecording: (): Promise<RecordingResult> => ipcRenderer.invoke('recording:stop'),
+  getSettings: (): Promise<Settings> => ipcRenderer.invoke('settings:get'),
+  setSettings: (patch: Partial<Settings>): Promise<Settings> => ipcRenderer.invoke('settings:set', patch),
+  onSettingsChanged: (cb: (settings: Settings) => void): (() => void) => {
+    const handler = (_: unknown, settings: Settings): void => cb(settings);
+    ipcRenderer.on('settings:changed', handler);
+    return () => {
+      ipcRenderer.removeListener('settings:changed', handler);
+    };
+  },
 };
 
 contextBridge.exposeInMainWorld('snapmate', bridge);

@@ -1,0 +1,104 @@
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import type { Settings } from '@snapmate/shared';
+
+/**
+ * 设置字段校验表:新增一个设置项 = 这里加一行 + packages/shared 的 Settings 加字段。
+ * 磁盘文件与 renderer 的 patch 都按不可信数据走这套校验,非法/缺失一律回落默认,绝不抛。
+ *
+ * | 键            | 合法                          | 非法时                        |
+ * |---------------|-------------------------------|-------------------------------|
+ * | historyDays   | 整数且 ≥ 0(0 = 永久)          | 回落 DEFAULT_SETTINGS.historyDays |
+ * | 未知键         | —                             | 直接丢弃                      |
+ */
+const FIELDS: { [K in keyof Settings]: { parse(raw: unknown): Settings[K] | undefined } } = {
+  historyDays: {
+    parse(raw) {
+      return typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 ? raw : undefined;
+    },
+  },
+};
+
+export const DEFAULT_SETTINGS: Settings = { historyDays: 30 };
+
+function isRecord(raw: unknown): raw is Record<string, unknown> {
+  return typeof raw === 'object' && raw !== null && !Array.isArray(raw);
+}
+
+/** 只挑出表里存在且合法的字段;缺失的字段留给调用方决定用默认值还是当前值 */
+function pick(source: Record<string, unknown>): Partial<Settings> {
+  const picked: Partial<Settings> = {};
+  for (const key of Object.keys(FIELDS) as Array<keyof Settings>) {
+    const value = FIELDS[key].parse(source[key]);
+    if (value !== undefined) Object.assign(picked, { [key]: value });
+  }
+  return picked;
+}
+
+/** 完整设置:合法字段透传,其余全部回落默认 */
+export function sanitizeSettings(raw: unknown): Settings {
+  return { ...DEFAULT_SETTINGS, ...pick(isRecord(raw) ? raw : {}) };
+}
+
+function load(file: string, log: (message: string) => void): Settings {
+  let text: string;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+      log(`读取设置失败,使用默认值: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    return { ...DEFAULT_SETTINGS };
+  }
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (!isRecord(parsed)) log('settings.json 结构不对,使用默认值');
+    return sanitizeSettings(parsed);
+  } catch {
+    // 不重写文件:用户手改坏了还能自己修回来,下一次 update 才会覆盖
+    log('settings.json 解析失败,使用默认值');
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+/**
+ * 设置的唯一 owner:内存里的当前值 + userData/settings.json。
+ * 构造时读一次盘;update 写盘成功后才提交内存并通知监听者。
+ */
+export class SettingsStore {
+  private readonly file: string;
+  private readonly log: (message: string) => void;
+  private current: Settings;
+  private readonly listeners = new Set<(settings: Settings) => void>();
+
+  constructor(options: { file: string; log?: (message: string) => void }) {
+    this.file = options.file;
+    this.log = options.log ?? (() => {});
+    this.current = load(this.file, this.log);
+  }
+
+  /** 只读快照:调用方改了返回值也不会影响 store */
+  get(): Settings {
+    return { ...this.current };
+  }
+
+  /** 只合并合法且传了的字段;写盘失败会抛,页面据此把失败显式展示出来 */
+  update(patch: unknown): Settings {
+    const next: Settings = { ...this.current, ...pick(isRecord(patch) ? patch : {}) };
+    mkdirSync(dirname(this.file), { recursive: true });
+    const tmp = `${this.file}.tmp`;
+    writeFileSync(tmp, JSON.stringify(next, null, 2));
+    renameSync(tmp, this.file); // tmp + rename:崩溃时不会留下半截 JSON
+    this.current = next;
+    for (const listener of this.listeners) listener({ ...next });
+    return { ...next };
+  }
+
+  /** 订阅变更;返回取消订阅 */
+  onChange(listener: (settings: Settings) => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+}
