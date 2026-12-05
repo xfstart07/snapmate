@@ -53,16 +53,19 @@ async function openSettings(app: ElectronApplication): Promise<Page> {
 test('设置:打开窗口,当前保留天数以选中态显示', async ({ app }) => {
   const win = await openSettings(app);
   await expect(win).toHaveTitle('SnapMate 设置');
-  await expect(win.locator('.seg button[aria-checked="true"]')).toHaveText('30 天');
+  await expect(win.locator('#history-days button[aria-checked="true"]')).toHaveText('30 天');
 });
 
 test('设置:点「7 天」→ 返回新值并原子落盘', async ({ app }) => {
   const win = await openSettings(app);
   await win.click('.seg button:has-text("7 天")');
 
-  await expect.poll(() => hook(app, 'getSettings')).toEqual({ historyDays: 7 });
-  await expect(win.locator('.seg button[aria-checked="true"]')).toHaveText('7 天');
-  expect(JSON.parse(await readFile(SETTINGS_FILE, 'utf8'))).toEqual({ historyDays: 7 });
+  await expect.poll(() => hook(app, 'getSettings')).toEqual({ afterCapture: 'hud', historyDays: 7 });
+  await expect(win.locator('#history-days button[aria-checked="true"]')).toHaveText('7 天');
+  expect(JSON.parse(await readFile(SETTINGS_FILE, 'utf8'))).toEqual({
+    afterCapture: 'hud',
+    historyDays: 7,
+  });
 });
 
 test('设置:缩短保留期立即清理过期历史(原文件删除)', async ({ app }) => {
@@ -78,7 +81,10 @@ test('设置:缩短保留期立即清理过期历史(原文件删除)', async ({
     // 把这条历史改成 10 天前,再把保留期从默认 30 天改到 7 天
     const tenDaysAgo = new Date(Date.now() - 10 * 24 * 3600 * 1000);
     await utimes(entry!.path, tenDaysAgo, tenDaysAgo);
-    expect(await hook(app, 'setSettings', { historyDays: 7 })).toEqual({ historyDays: 7 });
+    expect(await hook(app, 'setSettings', { historyDays: 7 })).toEqual({
+      afterCapture: 'hud',
+      historyDays: 7,
+    });
 
     await expect
       .poll(async () => (await historyList(editor)).some((item) => item.id === entry!.id))
@@ -91,13 +97,16 @@ test('设置:缩短保留期立即清理过期历史(原文件删除)', async ({
 
 test('设置:非法值被回落成默认,不抛', async ({ app }) => {
   await editorPage(app);
-  expect(await hook(app, 'setSettings', { historyDays: -5 })).toEqual({ historyDays: 30 });
-  expect(await hook(app, 'getSettings')).toEqual({ historyDays: 30 });
+  expect(await hook(app, 'setSettings', { historyDays: -5 })).toEqual({
+    afterCapture: 'hud',
+    historyDays: 30,
+  });
+  expect(await hook(app, 'getSettings')).toEqual({ afterCapture: 'hud', historyDays: 30 });
 });
 
 test('设置:重复打开是单例,窗口数不增加', async ({ app }) => {
   const win = await openSettings(app);
-  await win.waitForSelector('.seg button[aria-checked="true"]');
+  await win.waitForSelector('#history-days button[aria-checked="true"]');
   const before = await hook(app, 'mainWindowCount');
 
   await hook(app, 'openSettings');
@@ -106,10 +115,10 @@ test('设置:重复打开是单例,窗口数不增加', async ({ app }) => {
 
 test('设置:main 侧改值,已打开的窗口选中态跟着变', async ({ app }) => {
   const win = await openSettings(app);
-  await expect(win.locator('.seg button[aria-checked="true"]')).toHaveText('30 天');
+  await expect(win.locator('#history-days button[aria-checked="true"]')).toHaveText('30 天');
 
   await hook(app, 'setSettings', { historyDays: 90 });
-  await expect(win.locator('.seg button[aria-checked="true"]')).toHaveText('90 天');
+  await expect(win.locator('#history-days button[aria-checked="true"]')).toHaveText('90 天');
 });
 
 /** 历史页在测试模式下暴露的状态快照(renderer/history/src/main.ts 末尾) */
