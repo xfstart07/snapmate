@@ -152,13 +152,20 @@ export function toInputSpec(ev: ShieldEvent, origin: { x: number; y: number }): 
     case 'move':
       return { type: 'mouseMove', ...local(ev.x, ev.y), modifiers: modifiers(ev.mods) };
     case 'drag':
-      // 让渲染层拿到与真实左键拖动一致的 mousemove:按住左键
-      return { type: 'mouseMove', ...local(ev.x, ev.y), button: 'left', modifiers: modifiers(ev.mods) };
+      // 让渲染层拿到与真实左键拖动一致的 mousemove:按住左键(buttons=1)
+      return {
+        type: 'mouseMove',
+        ...local(ev.x, ev.y),
+        button: 'left',
+        modifiers: [...modifiers(ev.mods), 'leftbuttondown'],
+      };
     case 'enter':
     case 'leave':
       // 协议里进出事件不带坐标;渲染层不用它,给 0,0 满足 sendInputEvent 的必填坐标
       return { type: ev.event === 'enter' ? 'mouseEnter' : 'mouseLeave', x: 0, y: 0 };
     case 'context':
-      return { type: 'contextMenu', ...local(ev.x, ev.y) };
+      // 实测:sendInputEvent 的 contextMenu 不会触发 DOM contextmenu;
+      // 右键 mouseUp 才会(Chromium 在右键松开时合成 contextmenu),配套的 down 已在先转发
+      return { type: 'mouseUp', ...local(ev.x, ev.y), button: 'right', clickCount: 1 };
   }
 }

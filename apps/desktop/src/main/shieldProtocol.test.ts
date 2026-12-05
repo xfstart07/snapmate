@@ -120,7 +120,7 @@ describe('toInputSpec', () => {
     expect(toInputSpec({ ...down, button: 'right' }, { x: 0, y: 0 })?.button).toBe('right');
   });
 
-  it('move:普通移动不带按钮;drag:按住的移动带左键', () => {
+  it('move:普通移动不带按钮;drag:按住的移动带左键与 leftbuttondown', () => {
     const move: ShieldEvent = { event: 'move', tag: '1', x: 5, y: 6, mods: [] };
     expect(toInputSpec(move, { x: 0, y: 0 })).toEqual({ type: 'mouseMove', x: 5, y: 6, modifiers: [] });
     const drag: ShieldEvent = { event: 'drag', tag: '1', x: 5, y: 6, mods: ['shift'] };
@@ -129,11 +129,11 @@ describe('toInputSpec', () => {
       x: 5,
       y: 6,
       button: 'left',
-      modifiers: ['shift'],
+      modifiers: ['shift', 'leftbuttondown'],
     });
   });
 
-  it('enter/leave 映射成进/出事件;context 映射成右键菜单', () => {
+  it('enter/leave 映射成进/出事件;context 映射成右键松开(实测能触发 DOM contextmenu)', () => {
     expect(toInputSpec({ event: 'enter', tag: '1' }, { x: 0, y: 0 })).toEqual({
       type: 'mouseEnter',
       x: 0,
@@ -145,9 +145,11 @@ describe('toInputSpec', () => {
       y: 0,
     });
     expect(toInputSpec({ event: 'context', tag: '1', x: -3.4, y: 4.6 }, { x: 0, y: 0 })).toEqual({
-      type: 'contextMenu',
+      type: 'mouseUp',
       x: -3,
       y: 5,
+      button: 'right',
+      clickCount: 1,
     });
   });
 });
