@@ -1,0 +1,77 @@
+/* 录制控制条:透明窗口里的悬浮胶囊,只露一个停止键 */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+body {
+  display: grid;
+  place-items: center;
+  font-family: -apple-system, 'SF Pro Text', 'PingFang SC', sans-serif;
+  color: #e9e9ef;
+  font-size: 13px;
+  user-select: none;
+}
+#pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 6px 0 14px;
+  border-radius: 20px;
+  -webkit-app-region: drag;
+  white-space: nowrap;
+}
+#dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ff453a;
+  box-shadow: 0 0 0 0 rgba(255, 69, 58, 0.6);
+  animation: pulse 1.6s ease-out infinite;
+}
+@keyframes pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(255, 69, 58, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(255, 69, 58, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 69, 58, 0);
+  }
+}
+#time {
+  font-variant-numeric: tabular-nums;
+  min-width: 42px;
+}
+#size {
+  color: #8b8b98;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.stop {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 14px;
+  background: #ff453a;
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.stop:hover {
+  background: #ff5f55;
+}
+.stop:active {
+  background: #e63b31;
+}
+@media (prefers-reduced-motion: reduce) {
+  #dot {
+    animation: none;
+  }
+}

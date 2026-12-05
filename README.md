@@ -33,9 +33,9 @@ SnapMate 复刻 CleanShot X 的核心体验:一键截屏 → 即时标注 → �
 | Quick Access 拖出(编辑器 / 历史卡片直接拖给任意 app) | M3 | ✅ |
 | 截图历史(缩略图、来源筛选、批量操作、废纸篓删除、30 天滚动保留) | M3 | ✅ |
 | 截图后速览 HUD(缩略图 + 一键动作,不抢焦点) | 后续 | ⬜ |
-| 录屏 | M4 | ⬜ |
-| 点击高亮 / 按键 HUD | M4 | ⬜ |
-| MP4 / GIF 导出 | M4 | ⬜ |
+| 区域录屏(ScreenCaptureKit → MP4/H.264,系统音频,控制条计时) | M4 | ✅ |
+| 点击高亮 / 按键 HUD | M4 | 🚧 点击圆圈属性已开但本系统未渲染,待换实现;按键 HUD 未做 |
+| MP4 落盘 + GIF 导出(结果页预览,12fps 逐帧编码) | M4 | ✅ |
 | 摄像头气泡 | M4 | ⬜ |
 | 滚动截图(Swift helper + 拼接) | M5 | ⬜ |
 | OCR(Apple Vision) | M5 | ⬜ |
@@ -45,13 +45,13 @@ SnapMate 复刻 CleanShot X 的核心体验:一键截屏 → 即时标注 → �
 | annotator npm 包发布 | M6(超出项) | ⬜ |
 | 可回编辑文件格式 + 查看器 | M6(超出项) | ⬜ |
 
-✅ = 实现 + 真机 e2e 通过。当前 e2e:`pnpm e2e` 共 17 条。
+✅ = 实现 + 真机 e2e 通过。当前 e2e:`pnpm e2e` 共 18 条。
 
 ## 快捷键
 
 | 场景 | 按键 |
 |---|---|
-| 全局 | `⇧⌘A` 区域截图 · `⇧⌘W` 窗口截图 |
+| 全局 | `⇧⌘A` 区域截图 · `⇧⌘W` 窗口截图 · `⇧⌘5` 录制区域 |
 | 编辑器工具 | `A` 箭头 · `R` 矩形 · `O` 椭圆 · `L` 直线 · `P` 铅笔 · `H` 荧光笔 · `T` 文字 · `C` 计数器 · `B` 模糊 · `I` 像素化 · `S` 聚光灯 · `X` 裁剪 |
 | 编辑器操作 | `⌘Z` / `⇧⌘Z` 撤销重做 · `⌘C` 复制 PNG · `⌘S` 另存为 · `⌘P` 贴图 · `⏎` 应用裁剪 · `Esc` 取消 |
 | 贴图 | 滚轮 / `⌘+` / `⌘−` 缩放 · `⌘0` 实际大小 · 方向键微移(`⇧` ×10) · `⌘C` 复制 · `⌘S` 另存为 · `⌘E` 进编辑器 · `Esc` 关闭 |
@@ -69,7 +69,7 @@ snapmate/
 │  └─ src/renderer/          视图:editor / overlay / picker / history / pin(shared/ 为共用设计系统)
 ├─ packages/annotator/        纯 TS 标注引擎(model + commands + render + export)
 ├─ packages/shared/           IPC 契约与共享类型
-└─ tools/                     原生小助手(Swift CLI:OCR / 滚动截图),按里程碑加入
+└─ tools/                     原生小助手(Swift CLI):winlist(窗口枚举)、screenrec(录屏),按里程碑加入
 ```
 
 铁律:`packages/annotator` **永远不引入** DOM、Electron、Node API——它是引擎,壳只是宿主。

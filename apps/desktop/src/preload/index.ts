@@ -1,5 +1,11 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { AppInfo, CaptureResult, CaptureSource, SnapmateBridge } from '@snapmate/shared';
+import type {
+  AppInfo,
+  CaptureResult,
+  CaptureSource,
+  RecordingResult,
+  SnapmateBridge,
+} from '@snapmate/shared';
 
 const bridge: SnapmateBridge = {
   testMode: process.env['SNAPMATE_TEST'] === '1',
@@ -25,6 +31,10 @@ const bridge: SnapmateBridge = {
   dragOut: (path: string) => ipcRenderer.invoke('drag:start', path),
   copyFile: (path: string) => ipcRenderer.invoke('file:copy', path),
   saveFileAs: (path: string) => ipcRenderer.invoke('file:save-as', path),
+  saveBytesAs: (bytes: Uint8Array, name: string): Promise<string | null> =>
+    ipcRenderer.invoke('file:save-bytes-as', bytes, name),
+  reveal: (path: string) => ipcRenderer.invoke('shell:reveal', path),
+  stopRecording: (): Promise<RecordingResult> => ipcRenderer.invoke('recording:stop'),
 };
 
 contextBridge.exposeInMainWorld('snapmate', bridge);

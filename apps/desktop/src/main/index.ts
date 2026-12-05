@@ -1,7 +1,7 @@
 import { app, BrowserWindow } from 'electron';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { APP_NAME } from '@snapmate/shared';
+import { APP_NAME, type RecordingResult } from '@snapmate/shared';
 import { captureDir, captureTo } from './capture';
 import { copyFileToClipboard, saveFileAs } from './export';
 import { HistoryStore } from './history';
@@ -13,6 +13,7 @@ import {
   warnNoScreenAccess,
 } from './permissions';
 import { PinManager } from './pin';
+import { RecorderService } from './recorder';
 import { registerShortcuts, unregisterShortcuts } from './shortcuts';
 import { createTray } from './tray';
 import { WindowCaptureManager } from './windowCapture';
@@ -22,6 +23,7 @@ let historyWindow: BrowserWindow | null = null;
 let quitting = false;
 const overlayManager = new OverlayManager();
 const windowCapture = new WindowCaptureManager();
+const recorder = new RecorderService();
 const history = new HistoryStore();
 const pins = new PinManager({
   openInEditor: (path) => showInEditor(path),
@@ -95,6 +97,59 @@ function openHistory(): void {
   historyWindow = win;
   void win.loadFile(join(__dirname, '../renderer/history/index.html'));
   win.once('ready-to-show', () => void win.show());
+}
+
+/** 录屏结果窗口:预览 + 保存 / 导出 GIF / Reveal */
+function openRecording(path: string): void {
+  const win = new BrowserWindow({
+    width: 900,
+    height: 640,
+    minWidth: 560,
+    minHeight: 380,
+    title: '录屏结果',
+    backgroundColor: '#101014',
+    show: false,
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+    },
+  });
+  win.once('ready-to-show', () => void win.show());
+  const query = new URLSearchParams({ file: path });
+  void win.loadFile(join(__dirname, '../renderer/recording/index.html'), {
+    search: `?${query.toString()}`,
+  });
+}
+
+/** 录屏:overlay 选区 → 原生助手开录 → 顶部控制条 */
+async function runRegionRecording(): Promise<void> {
+  const isTest = process.env['SNAPMATE_TEST'] === '1';
+  const granted = isTest ? screenAccessProbe() : await requestScreenAccess();
+  if (!granted) {
+    console.error('[snapmate] 无屏幕录制权限,取消录屏');
+    if (!isTest) await warnNoScreenAccess();
+    return;
+  }
+  try {
+    const outcome = await overlayManager.start();
+    if (outcome.kind === 'cancel') return;
+    const result = await recorder.start(outcome.rect, outcome.displayId);
+    if (!result.ok) {
+      const { dialog } = await import('electron');
+      await dialog.showMessageBox({
+        type: 'error',
+        message: '无法开始录制',
+        detail: result.error,
+      });
+    }
+  } catch (err) {
+    console.error('[snapmate] 录屏失败:', err);
+  }
+}
+
+async function stopRecording(): Promise<RecordingResult> {
+  const result = await recorder.stop();
+  if (result.ok) openRecording(result.path);
+  return result;
 }
 
 function pinLastCapture(): void {
@@ -175,17 +230,25 @@ app.whenReady().then(() => {
     regionCapture: () => void runRegionCapture(),
     windowCapture: () => void runWindowCapture(),
     fullscreenCapture: captureFullscreenToEditor,
+    regionRecording: () => void runRegionRecording(),
+    stopRecording: () => void stopRecording(),
+    openLastRecording: () => {
+      const last = recorder.lastRecording();
+      if (last) openRecording(last);
+    },
     openHistory,
     pinLastCapture,
   });
-  registerShortcuts(
-    () => void runRegionCapture(),
-    () => void runWindowCapture(),
-  );
+  registerShortcuts({
+    regionCapture: () => void runRegionCapture(),
+    windowCapture: () => void runWindowCapture(),
+    regionRecording: () => void runRegionRecording(),
+  });
   registerIpc({
     history,
     pins,
     showInEditor,
+    stopRecording,
   });
 
   // e2e 钩子:仅测试环境暴露触发入口,避免 e2e 依赖全局热键
@@ -202,6 +265,9 @@ app.whenReady().then(() => {
       pinStates: () => pins.states(),
       pinMenuLabels: () => pins.menuLabels(),
       dragLog: () => dragLog(),
+      recordRegion: () => void runRegionRecording(),
+      stopRecording: () => stopRecording(),
+      recordingActive: () => recorder.active,
     };
   }
 });
@@ -210,7 +276,12 @@ app.on('before-quit', () => {
   quitting = true;
 });
 app.on('will-quit', () => {
-  unregisterShortcuts();
+  // 退出中注销热键偶发抛错,不能让它中断 quit 流程(否则窗口关不掉,e2e 收尾挂死)
+  try {
+    unregisterShortcuts();
+  } catch (err) {
+    console.error('[snapmate] 注销全局热键失败:', err);
+  }
 });
 app.on('window-all-closed', () => {
   // 菜单栏常驻应用:平时关窗不退出,只有显式退出(托盘退出 / e2e close)才结束

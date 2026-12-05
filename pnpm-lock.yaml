@@ -20,6 +20,9 @@ importers:
       '@snapmate/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      gifenc:
+        specifier: ^1.0.3
+        version: 1.0.3
     devDependencies:
       '@playwright/test':
         specifier: ^1.65.2
@@ -47,7 +50,7 @@ importers:
     devDependencies:
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(vite@8.4.1)
+        version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11))
 
   packages/shared:
     devDependencies:
@@ -637,6 +640,9 @@ packages:
   gensync@1.0.0-beta.2:
     resolution: {integrity: sha512-3hN7NaskYvMDLQY55gnW3NQ+mesEAepTqlg+VEbj7zzqEMBVNhzcGYYeqFo/TlYz6eQiFcp1HcsCZO+nGgS8zg==}
     engines: {node: '>=6.9.0'}
+
+  gifenc@1.0.3:
+    resolution: {integrity: sha512-xdr6AdrfGBcfzncONUOlXMBuc5wJDtOueE3c5rdG0oNgtINLD+f2iFZltrBRZYzACRbKr+mSVU/x98zv2u3jmw==}
 
   graceful-fs@4.2.12:
     resolution: {integrity: sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==}
@@ -1308,15 +1314,6 @@ snapshots:
     optionalDependencies:
       vite: 8.4.1(@types/node@26.6.11)
 
-  '@vitest/mocker@5.1.2(vite@8.4.1)':
-    dependencies:
-      '@jridgewell/trace-mapping': 0.3.31
-      '@vitest/spy': 5.1.2
-      estree-walker: 3.0.3
-      magic-string: 1.4.5
-    optionalDependencies:
-      vite: 8.4.1
-
   '@vitest/spy@5.1.2': {}
 
   assertion-error@2.0.1: {}
@@ -1387,6 +1384,8 @@ snapshots:
     optional: true
 
   gensync@1.0.0-beta.2: {}
+
+  gifenc@1.0.3: {}
 
   graceful-fs@4.2.12: {}
 
@@ -1588,17 +1587,6 @@ snapshots:
       escalade: 3.2.0
       picocolors: 1.1.1
 
-  vite@8.4.1:
-    dependencies:
-      lightningcss: 1.33.0
-      picomatch: 4.0.7
-      postcss: 8.5.34
-      rolldown: 1.3.4
-      tinyglobby: 0.2.17
-    optionalDependencies:
-      fsevents: 2.3.3
-      napi-windows-process-start-time: 0.1.0
-
   vite@8.4.1(@types/node@26.6.11):
     dependencies:
       lightningcss: 1.33.0
@@ -1629,25 +1617,6 @@ snapshots:
       why-is-node-running: 3.2.1
     optionalDependencies:
       '@types/node': 26.6.11
-    transitivePeerDependencies:
-      - msw
-
-  vitest@5.1.2(vite@8.4.1):
-    dependencies:
-      '@types/chai': 5.2.3
-      '@vitest/mocker': 5.1.2(vite@8.4.1)
-      chai: 6.3.0
-      es-module-lexer: 2.3.2
-      expect-type: 1.4.0
-      magic-string: 1.4.5
-      obug: 3.0.0
-      picomatch: 4.0.7
-      std-env: 4.3.0
-      tinybench: 6.2.5
-      tinyexec: 1.4.0
-      tinyglobby: 0.2.17
-      vite: 8.4.1
-      why-is-node-running: 3.2.1
     transitivePeerDependencies:
       - msw
 

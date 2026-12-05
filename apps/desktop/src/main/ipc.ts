@@ -1,7 +1,13 @@
-import { app, BrowserWindow, ipcMain, nativeImage } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeImage, shell } from 'electron';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { AppInfo, CaptureResult, CaptureSource, HistoryEntry } from '@snapmate/shared';
+import type {
+  AppInfo,
+  CaptureResult,
+  CaptureSource,
+  HistoryEntry,
+  RecordingResult,
+} from '@snapmate/shared';
 import { captureDir } from './capture';
 import { copyFileToClipboard, saveCapture, saveFileAs, writeClipboardPng } from './export';
 import type { HistoryStore } from './history';
@@ -11,13 +17,14 @@ export interface IpcDeps {
   history: HistoryStore;
   pins: PinManager;
   showInEditor: (path: string) => void;
+  stopRecording: () => Promise<RecordingResult>;
 }
 
 /** e2e 观察 Quick Access:原生拖拽落点无法在测试里模拟,验证"确实把哪个文件交给了系统拖拽" */
 const drags: string[] = [];
 
 export function registerIpc(deps: IpcDeps): void {
-  const { history, pins, showInEditor } = deps;
+  const { history, pins, showInEditor, stopRecording } = deps;
 
   ipcMain.handle('app:info', (): AppInfo => ({
     name: app.getName(),
@@ -73,6 +80,22 @@ export function registerIpc(deps: IpcDeps): void {
     if (typeof path !== 'string' || !path) return Promise.resolve(null);
     return saveFileAs(BrowserWindow.fromWebContents(event.sender), path);
   });
+
+  ipcMain.handle(
+    'file:save-bytes-as',
+    async (event, bytes: Uint8Array, name: string): Promise<string | null> => {
+      if (!(bytes instanceof Uint8Array) || typeof name !== 'string' || !name) return null;
+      const tmp = join(await captureDir(), `export-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
+      await writeFile(tmp, bytes);
+      return saveFileAs(BrowserWindow.fromWebContents(event.sender), tmp, name);
+    },
+  );
+
+  ipcMain.handle('shell:reveal', (_e, path: string) => {
+    if (typeof path === 'string' && path) shell.showItemInFolder(path);
+  });
+
+  ipcMain.handle('recording:stop', (): Promise<RecordingResult> => stopRecording());
 
   // Quick Access:从发起窗口把文件拖到任意 app
   ipcMain.handle('drag:start', (event, path: string) => {

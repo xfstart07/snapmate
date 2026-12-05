@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data:; media-src 'self' file:"
+    />
+    <title>录屏结果</title>
+    <link rel="stylesheet" href="../shared/kit.css" />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <header id="top">
+      <div class="title">
+        <span class="name">录屏结果</span>
+        <span id="meta" class="meta"></span>
+      </div>
+      <div class="actions">
+        <button id="reveal" class="act" type="button">在 Finder 中显示</button>
+        <button id="gif" class="act" type="button">导出 GIF</button>
+        <button id="save" class="act primary" type="button">保存为…</button>
+      </div>
+    </header>
+    <main id="stage">
+      <video id="video" controls playsinline></video>
+    </main>
+    <div id="toast" class="toast" role="status"></div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

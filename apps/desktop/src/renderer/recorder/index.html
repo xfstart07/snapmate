@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data:"
+    />
+    <title>录制中</title>
+    <link rel="stylesheet" href="../shared/kit.css" />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <div id="pill" class="glass">
+      <span id="dot" aria-hidden="true"></span>
+      <span id="time">00:00</span>
+      <span id="size" class="dim"></span>
+      <button id="stop" class="stop" type="button">停止</button>
+    </div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

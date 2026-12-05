@@ -48,9 +48,10 @@ export async function saveFileAs(
   name = suggestedName(),
 ): Promise<string | null> {
   const defaultPath = join(app.getPath('pictures'), name);
+  const ext = (name.split('.').pop() ?? 'png').toLowerCase();
   let target = defaultPath;
   if (process.env['SNAPMATE_TEST'] !== '1') {
-    const options = { defaultPath, filters: [{ name: 'PNG 图片', extensions: ['png'] }] };
+    const options = { defaultPath, filters: [{ name: `${ext.toUpperCase()} 文件`, extensions: [ext] }] };
     const picked = win
       ? await dialog.showSaveDialog(win, options)
       : await dialog.showSaveDialog(options);

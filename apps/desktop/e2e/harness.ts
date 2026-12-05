@@ -26,6 +26,12 @@ export interface TestHook {
   pinMenuLabels(): string[];
   /** Quick Access:交给系统拖拽的文件路径,按时间顺序 */
   dragLog(): string[];
+  /** 区域录屏(复用 overlay 选区) */
+  recordRegion(): void;
+  /** 停止录屏并打开结果窗口 */
+  stopRecording(): Promise<{ ok: boolean; path?: string; error?: string }>;
+  /** 是否有录制在进行 */
+  recordingActive(): boolean;
 }
 
 export interface EditorDoc {
@@ -70,7 +76,18 @@ export const test = base.extend<{ app: ElectronApplication }>({
     } catch {
       // 应用已自行退出:由用例自身的断言去报
     }
-    await app.close().catch(() => {});
+    // 应用拒绝退出时兜底杀进程,避免把整个 worker 拖到超时
+    const closed = await Promise.race([
+      app.close().then(() => true).catch(() => true),
+      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 10000)),
+    ]);
+    if (!closed) {
+      try {
+        app.process()?.kill('SIGKILL');
+      } catch {
+        // 进程已不在
+      }
+    }
     if (mainErrors.length > 0) {
       const detail = `主进程出现未捕获异常:\n${mainErrors.join('\n')}`;
       // 用例已失败时只补充日志,不覆盖原始错误

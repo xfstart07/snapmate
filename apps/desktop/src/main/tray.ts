@@ -5,6 +5,9 @@ export interface TrayHandlers {
   regionCapture: () => void;
   windowCapture: () => void;
   fullscreenCapture: () => void;
+  regionRecording: () => void;
+  stopRecording: () => void;
+  openLastRecording: () => void;
   openHistory: () => void;
   pinLastCapture: () => void;
 }
@@ -22,6 +25,10 @@ export function createTray(h: TrayHandlers): Tray {
       { label: '区域截图 Cmd+Shift+A', click: h.regionCapture },
       { label: '窗口截图 Cmd+Shift+W', click: h.windowCapture },
       { label: '捕获屏幕(全屏)', click: h.fullscreenCapture },
+      { type: 'separator' },
+      { label: '录制区域… Cmd+Shift+5', click: h.regionRecording },
+      { label: '停止录制', click: h.stopRecording },
+      { label: '打开上次录屏', click: h.openLastRecording },
       { type: 'separator' },
       { label: '历史记录', click: h.openHistory },
       { label: '贴图最近截图', click: h.pinLastCapture },

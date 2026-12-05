@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "@snapmate/annotator": "workspace:*",
-    "@snapmate/shared": "workspace:*"
+    "@snapmate/shared": "workspace:*",
+    "gifenc": "^1.0.3"
   }
 }

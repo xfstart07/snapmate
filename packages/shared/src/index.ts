@@ -48,7 +48,18 @@ export interface SnapmateBridge {
   copyFile(path: string): Promise<void>;
   /** 另存为(系统保存对话框);用户取消返回 null */
   saveFileAs(path: string): Promise<string | null>;
+  /** 另存任意字节为文件(导出 GIF 用),返回落盘路径;取消返回 null */
+  saveBytesAs(bytes: Uint8Array, name: string): Promise<string | null>;
+  /** 在 Finder 中显示一个文件 */
+  reveal(path: string): Promise<void>;
+  /** 停止录制并打开结果窗口 */
+  stopRecording(): Promise<RecordingResult>;
 }
+
+/** 录制服务的结果 */
+export type RecordingResult =
+  | { ok: true; path: string; width: number; height: number }
+  | { ok: false; error: string };
 
 export interface HistoryEntry {
   /** 纯数字时间戳字符串,即文件名主体 */

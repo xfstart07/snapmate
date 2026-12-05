@@ -19,10 +19,10 @@ try {
 }
 
 mkdirSync(outDir, { recursive: true });
-await exec('swiftc', [
-  '-O',
-  '-o',
-  join(outDir, 'winlist'),
-  join(root, 'tools/winlist/main.swift'),
-]);
-console.log('[native] winlist 编译完成 → apps/desktop/native/winlist');
+for (const [name, src] of [
+  ['winlist', 'tools/winlist/main.swift'],
+  ['screenrec', 'tools/screenrec/main.swift'],
+]) {
+  await exec('swiftc', ['-O', '-o', join(outDir, name), join(root, src)]);
+  console.log(`[native] ${name} 编译完成 → apps/desktop/native/${name}`);
+}

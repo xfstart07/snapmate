@@ -62,8 +62,15 @@ test('历史:截图入历史,删除进废纸篓,拼接后作为新条目回到�
   // 悬停卡片 → 动作条 → 删除(移进废纸篓,文件从历史目录消失)
   const before = await historyState(history);
   const sourcePath = await sourceOf(history.locator('.card').first());
-  await history.locator('.card').first().hover();
-  await history.locator('.card').first().locator('.tools button[aria-label="删除"]').click();
+  const firstCard = history.locator('.card').first();
+  await firstCard.hover();
+  const deleteButton = firstCard.locator('.tools button[aria-label="删除"]');
+  await expect(deleteButton).toBeVisible();
+  // 按坐标点击:悬停动作条有过渡动画,自动化的命中检查会和它赛跑
+  const box = (await deleteButton.boundingBox())!;
+  await history.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await history.mouse.down();
+  await history.mouse.up();
   await expect
     .poll(async () => (await historyState(history)).count, { timeout: 5000 })
     .toBe(before.count - 1);

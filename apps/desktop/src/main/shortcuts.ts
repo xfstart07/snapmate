@@ -2,13 +2,18 @@ import { globalShortcut } from 'electron';
 
 const HOTKEYS: Array<{ accel: string; run: () => void }> = [];
 
-export function registerShortcuts(
-  regionCapture: () => void,
-  windowCapture: () => void,
-): void {
+export interface ShortcutHandlers {
+  regionCapture: () => void;
+  windowCapture: () => void;
+  regionRecording: () => void;
+}
+
+export function registerShortcuts(h: ShortcutHandlers): void {
   HOTKEYS.push(
-    { accel: 'CommandOrControl+Shift+A', run: regionCapture },
-    { accel: 'CommandOrControl+Shift+W', run: windowCapture },
+    { accel: 'CommandOrControl+Shift+A', run: h.regionCapture },
+    { accel: 'CommandOrControl+Shift+W', run: h.windowCapture },
+    // CleanShot 的录屏热键
+    { accel: 'CommandOrControl+Shift+5', run: h.regionRecording },
   );
   for (const { accel, run } of HOTKEYS) {
     const ok = globalShortcut.register(accel, run);
