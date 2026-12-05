@@ -301,6 +301,23 @@ describe('Shield 测试通道', () => {
     await expect(shield.axTrusted()).resolves.toBeNull();
   });
 
+  it('selftest 带回答"挡板有没有收到点击";助手不可用时为 null', async () => {
+    const { shield } = setup({
+      spawn: (list) =>
+        spawnInto(list, (t) => {
+          t.responder = (req) => {
+            if (req['cmd'] !== 'selftest') return okReply(req);
+            const down = (req['id'] as number) === 1; // 第一次收到,第二次没收到
+            return JSON.stringify({ id: req['id'], ok: true, down, up: false });
+          };
+        }),
+    });
+    await expect(shield.selfTest('1', 960, 540)).resolves.toEqual({ ok: true, down: true, up: false });
+    await expect(shield.selfTest('1', 960, 540)).resolves.toEqual({ ok: true, down: false, up: false });
+    shield.dispose();
+    await expect(shield.selfTest('1', 1, 2)).resolves.toBeNull();
+  });
+
   it('post 原样带回助手的失败原因', async () => {
     const { shield } = setup({
       spawn: (list) =>

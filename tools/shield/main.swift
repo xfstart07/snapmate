@@ -92,6 +92,9 @@ final class ShieldView: NSView {
 final class Controller: NSObject, NSApplicationDelegate {
     private var panels: [ShieldPanel] = []
     private var currentCursor = NSCursor.crosshair
+    /** 自检用:挡板实际收到的按下/松开次数,按 tag 分开计 */
+    private var downCounts: [String: Int] = [:]
+    private var upCounts: [String: Int] = [:]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         readStdin()
@@ -141,6 +144,7 @@ final class Controller: NSObject, NSApplicationDelegate {
         case "uncover": uncover(id: id)
         case "cursor": changeCursor(obj, id: id)
         case "post": post(obj, id: id)
+        case "selftest": selfTest(obj, id: id)
         case "ax": reply(id, ok: true, trusted: AXIsProcessTrusted())
         case "quit": exit(0)
         default: reply(id, ok: false, error: "unknown-command")
@@ -221,6 +225,9 @@ final class Controller: NSObject, NSApplicationDelegate {
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         panel.acceptsMouseMovedEvents = true
+        // NSPanel 默认不接收鼠标点击(ignoresMouseEvents 为真):不写这一行,悬停事件照常、
+        // 点击却直接穿到下层窗口,挡板等于不存在。2026-12-05 实测踩过。
+        panel.ignoresMouseEvents = false
         let view = ShieldView(frame: NSRect(origin: .zero, size: frame.size))
         view.panelTag = tag
         view.send = { [weak self] info in self?.emit(info) }
@@ -264,27 +271,63 @@ final class Controller: NSObject, NSApplicationDelegate {
             }
         }
         DispatchQueue.global(qos: .userInitiated).async {
-            // 结束后把光标挪回原位:CGWarp 只移光标不产生事件,不会打断用户
-            let original = CGEvent(source: nil)?.location ?? CGPoint(x: 0, y: 0)
-            let source = CGEventSource(stateID: .hidSystemState)
-            for item in plan {
-                switch item {
-                case .mouse(let type, let at):
-                    CGEvent(
-                        mouseEventSource: source, mouseType: type, mouseCursorPosition: at,
-                        mouseButton: .left, // move 会忽略按钮
-                    )?.post(tap: .cghidEventTap)
-                case .key(let code):
-                    CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true)?
-                        .post(tap: .cghidEventTap)
-                    Thread.sleep(forTimeInterval: 0.015)
-                    CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false)?
-                        .post(tap: .cghidEventTap)
-                }
-                Thread.sleep(forTimeInterval: 0.015)
-            }
-            CGWarpMouseCursorPosition(original)
+            self.run(plan)
             DispatchQueue.main.async { self.reply(id, ok: true) }
+        }
+    }
+
+    /** 投递一串事件,结束时把光标挪回原位(CGWarp 只移光标不产生事件,不会打断用户) */
+    private func run(_ plan: [Posted]) {
+        let original = CGEvent(source: nil)?.location ?? CGPoint(x: 0, y: 0)
+        let source = CGEventSource(stateID: .hidSystemState)
+        for item in plan {
+            switch item {
+            case .mouse(let type, let at):
+                CGEvent(
+                    mouseEventSource: source, mouseType: type, mouseCursorPosition: at,
+                    mouseButton: .left, // move 会忽略按钮
+                )?.post(tap: .cghidEventTap)
+            case .key(let code):
+                CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true)?
+                    .post(tap: .cghidEventTap)
+                Thread.sleep(forTimeInterval: 0.015)
+                CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false)?
+                    .post(tap: .cghidEventTap)
+            }
+            Thread.sleep(forTimeInterval: 0.015)
+        }
+        CGWarpMouseCursorPosition(original)
+    }
+
+    /**
+     * 仅测试用:在指定坐标投一次真实点击,回答"挡板自己有没有收到这次点击"。
+     * 面板收不到点击时功能会静默退化(点击穿到下层窗口),这条自检让 e2e 能抓住它。
+     */
+    private func selfTest(_ obj: [String: Any], id: Int) {
+        guard AXIsProcessTrusted() else {
+            reply(id, ok: false, error: "not-trusted")
+            return
+        }
+        guard
+            let tag = obj["tag"] as? String,
+            let x = number(obj["x"]), let y = number(obj["y"])
+        else {
+            reply(id, ok: false, error: "bad-request")
+            return
+        }
+        let at = CGPoint(x: x, y: y)
+        let beforeDown = downCounts[tag] ?? 0
+        let beforeUp = upCounts[tag] ?? 0
+        DispatchQueue.global(qos: .userInitiated).async {
+            self.run([.mouse(.mouseMoved, at), .mouse(.leftMouseDown, at), .mouse(.leftMouseUp, at)])
+            // 事件从窗口服务器回到本进程要走一小圈,给它一点时间
+            Thread.sleep(forTimeInterval: 0.2)
+            DispatchQueue.main.async {
+                self.reply(
+                    id, ok: true,
+                    down: (self.downCounts[tag] ?? 0) > beforeDown,
+                    up: (self.upCounts[tag] ?? 0) > beforeUp)
+            }
         }
     }
 
@@ -296,14 +339,23 @@ final class Controller: NSObject, NSApplicationDelegate {
         return n.doubleValue
     }
 
-    private func reply(_ id: Int, ok: Bool, error: String? = nil, trusted: Bool? = nil) {
+    private func reply(
+        _ id: Int, ok: Bool, error: String? = nil, trusted: Bool? = nil, down: Bool? = nil, up: Bool? = nil
+    ) {
         var info: [String: Any] = ["id": id, "ok": ok]
         if let error { info["error"] = error }
         if let trusted { info["trusted"] = trusted }
+        if let down { info["down"] = down }
+        if let up { info["up"] = up }
         emit(info)
     }
 
     private func emit(_ info: [String: Any]) {
+        // 自检用:数一数每个 tag 收到过几次按下/松开
+        if let tag = info["tag"] as? String, let event = info["event"] as? String {
+            if event == "down" { downCounts[tag, default: 0] += 1 }
+            if event == "up" { upCounts[tag, default: 0] += 1 }
+        }
         guard JSONSerialization.isValidJSONObject(info),
               var data = try? JSONSerialization.data(withJSONObject: info) else { return }
         data.append(0x0A)

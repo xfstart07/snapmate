@@ -241,6 +241,16 @@ export class Shield {
     return reply.error === undefined ? { ok: reply.ok } : { ok: reply.ok, error: reply.error };
   }
 
+  /**
+   * 仅测试:让助手在指定坐标投一次真实点击,再回答挡板自己有没有收到它。
+   * 面板收不到点击时功能会静默退化(点击穿到下层窗口),e2e 靠这条自检抓回归。
+   */
+  async selfTest(tag: string, x: number, y: number): Promise<{ ok: boolean; down: boolean; up: boolean } | null> {
+    const reply = await this.request((id) => JSON.stringify({ id, cmd: 'selftest', tag, x, y }));
+    if (!reply) return null;
+    return { ok: reply.ok, down: reply.down === true, up: reply.up === true };
+  }
+
   /** null = 助手不可用(没拉起、超时、没报告) */
   async axTrusted(): Promise<boolean | null> {
     const reply = await this.request((id) => JSON.stringify({ id, cmd: 'ax' }));

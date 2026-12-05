@@ -19,7 +19,15 @@ export type ShieldEvent =
   | { event: 'enter' | 'leave'; tag: string }
   | { event: 'context'; tag: string; x: number; y: number };
 
-export type ShieldReply = { id: number; ok: boolean; error?: string; trusted?: boolean };
+export type ShieldReply = {
+  id: number;
+  ok: boolean;
+  error?: string;
+  trusted?: boolean;
+  /** 仅 selftest 应答:挡板自己有没有收到那次点击 */
+  down?: boolean;
+  up?: boolean;
+};
 
 export type ShieldCursor = 'arrow' | 'crosshair' | 'grab' | 'grabbing';
 
@@ -112,9 +120,13 @@ export function parseShieldFrame(line: string): ShieldEvent | ShieldReply | null
   if (!isNumber(id) || typeof ok !== 'boolean') return null;
   if ('error' in raw && typeof raw['error'] !== 'string') return null;
   if ('trusted' in raw && typeof raw['trusted'] !== 'boolean') return null;
+  if ('down' in raw && typeof raw['down'] !== 'boolean') return null;
+  if ('up' in raw && typeof raw['up'] !== 'boolean') return null;
   const reply: ShieldReply = { id, ok };
   if (typeof raw['error'] === 'string') reply.error = raw['error'];
   if (typeof raw['trusted'] === 'boolean') reply.trusted = raw['trusted'];
+  if (typeof raw['down'] === 'boolean') reply.down = raw['down'];
+  if (typeof raw['up'] === 'boolean') reply.up = raw['up'];
   return reply;
 }
 

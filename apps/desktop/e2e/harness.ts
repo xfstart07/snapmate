@@ -60,6 +60,12 @@ export interface TestHook {
   shieldPost(events: PostedEvent[]): Promise<{ ok: boolean; error?: string }>;
   /** 助手是否被辅助功能信任;null = 助手不可用 */
   shieldAxTrusted(): Promise<boolean | null>;
+  /** 让助手投一次真实点击并回答挡板有没有收到(需要辅助功能信任;null = 助手不可用) */
+  shieldClickSelfTest(
+    tag: string,
+    x: number,
+    y: number,
+  ): Promise<{ ok: boolean; down: boolean; up: boolean } | null>;
   /** 窗口服务器层面的前台应用(lsappinfo front) */
   frontApp(): Promise<{ pid: number | null; name: string | null }>;
   /** 让出前台且不聚焦任何窗口(app.hide 后 app.show) */

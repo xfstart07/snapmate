@@ -128,6 +128,25 @@ test('真实鼠标:拖选期间前台应用不变;松开后编辑器拿到图', 
   await waitForEditorDoc(editor);
 });
 
+test('挡板自检:真实点击由挡板接住,而不是穿到下层窗口', async ({ app }) => {
+  await editorPage(app);
+  await skipWithoutScreenAccess(app);
+  test.skip(
+    (await hook(app, 'shieldAxTrusted')) !== true,
+    '需要辅助功能权限才能投递真实点击,已跳过挡板自检',
+  );
+
+  // 面板收不到点击时(曾经踩过:NSPanel 的 ignoresMouseEvents 默认是 true)点击会静默
+  // 穿到下面的窗口:选区照样能用,只是又回到"点一下就抢前台"。这条自检让它变红。
+  const { tag } = await startRegionOverlay(app);
+  const selfTest = await hook(app, 'shieldClickSelfTest', tag, 960, 540);
+  expect(selfTest, '挡板面板没有收到真实点击').toEqual({ ok: true, down: true, up: true });
+
+  // 自检点击会被转发成一次过小的选区,overlay 按规则取消,不应留下残留窗口
+  await expect.poll(() => hook(app, 'mainWindowCount'), { timeout: 5000 }).toBe(1);
+  await expect.poll(() => hook(app, 'shieldCovered'), { timeout: 5000 }).toBe(false);
+});
+
 test('窗口截图:选择器里没有挡板窗口', async ({ app }) => {
   await editorPage(app);
   await requireShield(app);

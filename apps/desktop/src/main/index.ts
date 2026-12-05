@@ -369,6 +369,8 @@ app.whenReady().then(() => {
       shieldPost: (events: PostedEvent[]) =>
         shield ? shield.post(events) : Promise.resolve({ ok: false, error: 'unavailable' }),
       shieldAxTrusted: () => (shield ? shield.axTrusted() : Promise.resolve(null)),
+      shieldClickSelfTest: (tag: string, x: number, y: number) =>
+        shield ? shield.selfTest(tag, x, y) : Promise.resolve(null),
       frontApp: () => frontApplication(),
       resignActive: async () => {
         // hide 让出前台;show 只把窗口放回来而不聚焦。hide 到前台切换完成有几十毫秒
