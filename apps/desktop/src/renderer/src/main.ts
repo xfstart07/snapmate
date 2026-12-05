@@ -119,6 +119,17 @@ function requestRender(): void {
   });
 }
 
+/** 画布读不到 CSS 变量:取一次 --tool-accent 缓存住,和标注工具的冷光保持同源 */
+let toolAccent = '';
+function canvasToolAccent(): string {
+  if (!toolAccent) {
+    toolAccent = getComputedStyle(document.documentElement)
+      .getPropertyValue('--tool-accent')
+      .trim();
+  }
+  return toolAccent;
+}
+
 function render(): void {
   if (!store) return;
   const doc = store.doc;
@@ -141,7 +152,7 @@ function render(): void {
     ctx.fillRect(0, cropDraft.y + cropDraft.height, w, h - cropDraft.y - cropDraft.height);
     ctx.fillRect(0, cropDraft.y, cropDraft.x, cropDraft.height);
     ctx.fillRect(cropDraft.x + cropDraft.width, cropDraft.y, w - cropDraft.x - cropDraft.width, cropDraft.height);
-    ctx.strokeStyle = '#4d9fff';
+    ctx.strokeStyle = canvasToolAccent();
     ctx.lineWidth = Math.max(1, w / 800);
     ctx.setLineDash([6, 4]);
     ctx.strokeRect(cropDraft.x, cropDraft.y, cropDraft.width, cropDraft.height);

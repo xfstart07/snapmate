@@ -37,17 +37,11 @@ body {
   align-items: center;
   gap: 10px;
   border-radius: 16px;
-  /* 顶部一层极淡的高光让玻璃有厚度,而不是一块死黑 */
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0) 30%),
-    rgba(21, 23, 30, 0.78);
-  backdrop-filter: blur(30px) saturate(1.6);
-  -webkit-backdrop-filter: blur(30px) saturate(1.6);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.07),
-    0 18px 50px rgba(0, 0, 0, 0.55),
-    0 2px 8px rgba(0, 0, 0, 0.3);
+  background: var(--panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
 }
 
 /* ---------- 缩略图 ---------- */
@@ -55,10 +49,9 @@ body {
   position: relative;
   flex: none;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  border: 1px solid var(--line);
   overflow: hidden;
-  background: #0b0b0f;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  background: var(--bg);
   cursor: pointer;
 }
 .thumb img {
@@ -93,15 +86,14 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
+  height: 26px;
   padding: 0 12px 0 10px;
   border-radius: 8px;
-  background: rgba(23, 23, 29, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--panel-solid);
+  border: 1px solid var(--line);
   color: var(--text);
   font-size: 12px;
   font-weight: 500;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
   transform: scale(0.96);
   transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
 }
@@ -168,7 +160,7 @@ body {
 }
 .veil-feedback.err .badge {
   color: var(--danger);
-  background: rgba(255, 69, 58, 0.16);
+  background: var(--danger-soft);
 }
 .feedback-text {
   font-size: 13px;
@@ -201,17 +193,21 @@ body {
 .tb.quiet {
   color: #67677a;
 }
-/* 复制是主操作:唯一的实心蓝,和其余次级图标拉开层级 */
+/* 复制是主操作:整条工具条唯一的实心色块,与 kit 的 prominent 按钮同一语言 */
 .bar .tb.primary {
-  background: linear-gradient(180deg, #5aa2ff, #3e8df6);
+  background: var(--accent-fill);
   color: #fff;
-  box-shadow: 0 2px 10px rgba(77, 159, 255, 0.35);
 }
 .bar .tb.primary:hover {
-  background: linear-gradient(180deg, #6aaeff, #4d9fff);
+  background: var(--accent-press);
 }
 .bar .tb.primary:active {
   transform: scale(0.95);
+}
+/* 主按钮是深蓝底:复制进行中的转圈用白色,蓝描边压在蓝底上看不见 */
+.bar .tb.primary .spin {
+  border-color: rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
 }
 /* HUD 不抢键盘、也不参与 Tab 导航(窗口 focusable:false),画焦点环只会误导 */
 .hud .tb:focus,
@@ -245,7 +241,7 @@ body {
   display: block;
   width: 15px;
   height: 15px;
-  border-color: rgba(77, 159, 255, 0.3);
+  border-color: var(--accent-soft);
   border-top-color: var(--accent);
 }
 .hud[data-state='busy'] .bar,
@@ -301,7 +297,7 @@ body {
   line-height: 16px;
   padding: 4px 9px;
   border-radius: 7px;
-  background: rgba(18, 19, 25, 0.97);
+  background: var(--panel-solid);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
   z-index: 90;
 }

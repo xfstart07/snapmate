@@ -87,7 +87,7 @@ body {
 .foot {
   margin: 14px 2px 0;
   font-size: 11px;
-  color: #5f5f6e;
+  color: var(--dim);
 }
 
 /* IPC 失败必须看得见,不静默吞掉 */

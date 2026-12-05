@@ -8,8 +8,9 @@ body {
   flex: none;
   display: flex;
   align-items: center;
-  padding: 12px 20px;
+  padding: 10px 16px;
   border-bottom: 1px solid var(--line);
+  background: var(--panel-solid);
 }
 .seg {
   display: flex;
@@ -56,10 +57,10 @@ body {
   display: flex;
   align-items: center;
   width: 236px;
-  height: 32px;
+  height: 30px;
   border-radius: 10px;
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--hover);
   transition:
     border-color 0.15s ease,
     background-color 0.15s ease,
@@ -72,7 +73,7 @@ body {
 .searchBox:focus-within {
   width: 290px;
   border-color: var(--accent);
-  background: rgba(11, 12, 16, 0.55);
+  background: var(--bg);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .searchBox .glyph {
@@ -128,7 +129,7 @@ body {
   gap: 10px;
   border: 2px dashed var(--accent);
   border-radius: 14px;
-  background: rgba(13, 13, 17, 0.74);
+  background: var(--panel);
   backdrop-filter: var(--blur);
   -webkit-backdrop-filter: var(--blur);
   color: var(--text);
@@ -154,12 +155,12 @@ body {
 #grid {
   flex: 1;
   overflow-y: auto;
-  padding: 20px;
+  padding: 16px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   /* 卡片自身 overflow: hidden → 自动最小尺寸为 0,auto 行会被压成 0 高 */
   grid-auto-rows: max-content;
-  gap: 16px;
+  gap: 12px;
   align-content: start;
 }
 
@@ -167,22 +168,21 @@ body {
   position: relative;
   background: var(--panel-solid);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 10px;
   overflow: hidden;
   outline: none;
   /* 上缘 1px 内高光让卡片有一点厚度 */
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   transition:
     border-color 0.15s ease,
-    box-shadow 0.18s var(--ease),
-    transform 0.18s var(--ease);
+    box-shadow 0.18s var(--ease);
 }
+/* 悬停只换边框与投影,不抬卡片:网格是拿来扫视的,位移会把注意力从缩略图拉走;选中态也只靠颜色区分 */
 .card:hover {
   border-color: var(--line-strong);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.05),
-    0 12px 32px rgba(0, 0, 0, 0.45);
-  transform: translateY(-2px);
+    0 8px 20px rgba(0, 0, 0, 0.3);
 }
 .card:focus-visible {
   box-shadow: 0 0 0 2px var(--accent);
@@ -225,7 +225,7 @@ body {
   content: '';
   position: absolute;
   inset: 0;
-  background: rgba(77, 159, 255, 0.16);
+  background: var(--accent-soft);
   pointer-events: none;
 }
 
@@ -325,7 +325,7 @@ body {
 }
 .meta .src {
   color: var(--text);
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--hover);
   padding: 2px 8px;
   border-radius: 5px;
   font-weight: 500;
@@ -409,7 +409,7 @@ body {
   font-weight: 600;
 }
 .link.confirm:hover {
-  background: rgba(255, 69, 58, 0.14);
+  background: var(--danger-soft);
 }
 
 /* ---------- 选中后的批量操作条 ---------- */
@@ -451,10 +451,10 @@ body {
   background: var(--hover);
 }
 #selBar .act.danger {
-  color: #ff6b62;
+  color: var(--danger);
 }
 #selBar .act.danger:hover {
-  background: rgba(255, 69, 58, 0.14);
+  background: var(--danger-soft);
   color: var(--danger);
 }
 #selBar .act svg {
@@ -474,8 +474,5 @@ body {
   .tools,
   .thumb img {
     transition: none;
-  }
-  .card:hover {
-    transform: none;
   }
 }

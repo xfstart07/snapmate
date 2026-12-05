@@ -87,22 +87,21 @@ body {
   font-weight: 500;
 }
 .bar .tb[data-action='start'] {
-  background: linear-gradient(180deg, #5aa2ff, #3e8df6);
+  background: var(--accent-fill);
   color: #fff;
-  box-shadow: 0 2px 12px rgba(77, 159, 255, 0.35);
 }
 .bar .tb[data-action='start']:hover {
-  background: linear-gradient(180deg, #6aaeff, #4d9fff);
+  background: var(--accent-press);
 }
 .bar .tb[data-action='stop'] {
   background: var(--accent-soft);
   color: var(--accent);
 }
 .bar .tb[data-action='stop']:hover {
-  background: rgba(77, 159, 255, 0.24);
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
 }
 .bar .tb.danger:hover {
-  background: rgba(255, 69, 58, 0.16);
+  background: var(--danger-soft);
   color: var(--danger);
 }
 
@@ -122,11 +121,11 @@ body {
 }
 
 .bar[data-state='error'] .glyph {
-  background: rgba(255, 69, 58, 0.14);
+  background: var(--danger-soft);
   color: var(--danger);
 }
 .bar[data-state='error'] .text span {
-  color: #ff8b84;
+  color: var(--danger);
 }
 
 @media (prefers-reduced-motion: reduce) {
