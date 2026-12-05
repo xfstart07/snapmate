@@ -69,8 +69,15 @@ test('历史:截图入历史,删除后从历史消失,拼接结果作为新条�
   await firstCard.hover();
   const deleteButton = firstCard.locator('.tools button[aria-label="删除"]');
   await expect(deleteButton).toBeVisible();
-  // 按坐标点击:悬停动作条有过渡动画,自动化的命中检查会和它赛跑
-  const box = (await deleteButton.boundingBox())!;
+  // 按坐标点击:悬停动作条有过渡动画,自动化的命中检查会和它赛跑。
+  // 盒子要在动画结束后再取,否则点击落在按钮滑过来之前的位置上(全量并发跑时偶发)
+  let box = (await deleteButton.boundingBox())!;
+  for (let i = 0; i < 20; i += 1) {
+    await history.waitForTimeout(50);
+    const next = (await deleteButton.boundingBox())!;
+    if (Math.abs(next.x - box.x) < 0.5 && Math.abs(next.y - box.y) < 0.5) break;
+    box = next;
+  }
   await history.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await history.mouse.down();
   await history.mouse.up();

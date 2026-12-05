@@ -321,3 +321,18 @@ test('焦点恢复:截图前本应用在前台,HUD 出现后前台仍是本进�
     .poll(async () => (await hook(app, 'frontApp')).pid, { timeout: 8000, intervalMs: 200 })
     .toBe(me);
 });
+
+test('HUD 模式下历史页开着,新截图也会出现在列表里', async ({ app }) => {
+  await editorPage(app);
+  await skipWithoutScreenAccess(app);
+  const opened = app.waitForEvent('window');
+  await hook(app, 'openHistory');
+  const history = await opened;
+  await history.waitForSelector('#empty .lead');
+  await expect(history.locator('.card')).toHaveCount(0);
+
+  // HUD 不经过编辑器,历史页不能停在旧列表上
+  await startRegion(app);
+  await waitForHud(app);
+  await expect(history.locator('.card')).toHaveCount(1);
+});

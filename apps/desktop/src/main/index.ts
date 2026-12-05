@@ -203,7 +203,11 @@ function showInEditor(path: string): void {
   editorWindow?.webContents.send('capture:image', path);
   editorWindow?.show();
   editorWindow?.focus();
-  // 历史页若开着,同步刷新(同一个事件名,两种视图各自响应)
+  notifyHistory(path);
+}
+
+/** 历史页若开着,同步刷新(同一个事件名,两种视图各自响应) */
+function notifyHistory(path: string): void {
   if (historyWindow && !historyWindow.isDestroyed()) {
     historyWindow.webContents.send('capture:image', path);
   }
@@ -246,6 +250,8 @@ async function deliver(path: string, displayId: number): Promise<void> {
     return;
   }
   try {
+    // 历史页开着时也要看到新截图;HUD 不经过编辑器,别让它停在旧列表上
+    notifyHistory(path);
     await hud.show(path, displayId);
   } finally {
     restoreFocusAfterHud();
