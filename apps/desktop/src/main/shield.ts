@@ -1,0 +1,264 @@
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import {
+  parseShieldFrame,
+  toInputSpec,
+  type InputSpec,
+  type PostedEvent,
+  type ShieldCursor,
+  type ShieldEvent,
+  type ShieldPanel,
+  type ShieldReply,
+} from './shieldProtocol';
+
+export interface ShieldTransport {
+  send(line: string): void;
+  onLine(handler: (line: string) => void): void;
+  onClose(handler: (code: number | null) => void): void;
+  kill(): void;
+  readonly exited: boolean;
+}
+
+export interface ShieldOptions {
+  binary: string;
+  spawn?: () => ShieldTransport;
+  log?: (message: string) => void;
+  timeoutMs?: number;
+}
+
+interface Pending {
+  resolve: (reply: ShieldReply | null) => void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+/** 默认 transport:子进程 + 逐行读取 stdout;助手退出/启动失败都归到 onClose */
+class ProcessTransport implements ShieldTransport {
+  private readonly child: ReturnType<typeof spawn>;
+  private lineHandler: ((line: string) => void) | null = null;
+  private closeHandler: ((code: number | null) => void) | null = null;
+  private closed = false;
+
+  constructor(binary: string) {
+    this.child = spawn(binary, [], { stdio: ['pipe', 'pipe', 'ignore'] });
+    if (this.child.stdout) {
+      createInterface({ input: this.child.stdout }).on('line', (line) => this.lineHandler?.(line));
+    }
+    this.child.on('exit', (code) => this.close(code));
+    // ENOENT 等启动失败走 'error',和退出一样让调用方拿到落定的 Promise
+    this.child.on('error', () => this.close(null));
+    // 助手已退出后继续写入会触发 EPIPE;这里吞掉,别变成主进程未处理异常
+    this.child.stdin?.on('error', () => {});
+  }
+
+  get exited(): boolean {
+    return this.closed;
+  }
+
+  send(line: string): void {
+    if (this.closed) return;
+    this.child.stdin?.write(`${line}\n`);
+  }
+
+  onLine(handler: (line: string) => void): void {
+    this.lineHandler = handler;
+  }
+
+  onClose(handler: (code: number | null) => void): void {
+    this.closeHandler = handler;
+  }
+
+  kill(): void {
+    this.child.kill();
+  }
+
+  private close(code: number | null): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.closeHandler?.(code);
+  }
+}
+
+/**
+ * 挡板助手客户端:常驻子进程,首次 cover 时拉起;每个请求带 id 与超时,
+ * 任何失败都落定为 false/null,调用方(选区 overlay)照常工作。
+ */
+export class Shield {
+  private readonly binary: string;
+  private readonly spawnTransport: () => ShieldTransport;
+  private readonly log: (message: string) => void;
+  private readonly timeoutMs: number;
+  private transport: ShieldTransport | null = null;
+  private nextId = 1;
+  private pending = new Map<number, Pending>();
+  private inputHandler: ((tag: string, input: InputSpec) => void) | null = null;
+  /** 每个 panel tag 的全局原点:事件坐标减去它才是窗口内的坐标 */
+  private origins = new Map<string, { x: number; y: number }>();
+  private coveredFlag = false;
+  private disposed = false;
+  /** 每次 uncover/dispose 自增;cover 在飞时发生过它们,回来的应答不能再点亮 covered */
+  private epoch = 0;
+
+  constructor(options: ShieldOptions) {
+    this.binary = options.binary;
+    this.spawnTransport = options.spawn ?? (() => new ProcessTransport(this.binary));
+    this.log = options.log ?? (() => {});
+    this.timeoutMs = options.timeoutMs ?? 2000;
+  }
+
+  /** 最近一次 cover 成功且尚未 uncover;选区收尾前 e2e 用它断言挡板真的盖上了 */
+  get covered(): boolean {
+    return this.coveredFlag;
+  }
+
+  private ensure(): ShieldTransport | null {
+    if (this.disposed) return null;
+    if (this.transport && !this.transport.exited) return this.transport;
+    let transport: ShieldTransport;
+    try {
+      transport = this.spawnTransport();
+    } catch (err) {
+      this.log(`挡板助手启动失败: ${err instanceof Error ? err.message : String(err)}`);
+      return null;
+    }
+    transport.onLine((line) => this.ingestLine(line));
+    transport.onClose((code) => this.onClose(transport, code));
+    this.transport = transport;
+    return transport;
+  }
+
+  private onClose(transport: ShieldTransport, code: number | null): void {
+    if (this.transport !== transport) return;
+    this.transport = null;
+    // 进程没了,它的窗口也一起没了;下一次 cover 会重新拉起
+    this.coveredFlag = false;
+    this.settle(null);
+    this.log(`挡板助手已退出(code ${code ?? '?'})`);
+  }
+
+  private settle(reply: ShieldReply | null): void {
+    for (const pending of this.pending.values()) {
+      clearTimeout(pending.timer);
+      pending.resolve(reply);
+    }
+    this.pending.clear();
+  }
+
+  private request(line: (id: number) => string): Promise<ShieldReply | null> {
+    const transport = this.ensure();
+    if (!transport) return Promise.resolve(null);
+    const id = this.nextId;
+    this.nextId += 1;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        if (!this.pending.delete(id)) return;
+        this.log(`挡板助手应答超时(cmd id ${id})`);
+        resolve(null);
+      }, this.timeoutMs);
+      this.pending.set(id, { resolve, timer });
+      try {
+        transport.send(line(id));
+      } catch (err) {
+        clearTimeout(timer);
+        this.pending.delete(id);
+        this.log(`挡板助手写入失败: ${err instanceof Error ? err.message : String(err)}`);
+        resolve(null);
+      }
+    });
+  }
+
+  /** 助手缺失、启动失败、超时、应答失败都返回 false;成功返回 true */
+  async cover(panels: ShieldPanel[], cursor: ShieldCursor = 'crosshair'): Promise<boolean> {
+    const epoch = this.epoch;
+    const reply = await this.request((id) => JSON.stringify({ id, cmd: 'cover', panels, cursor }));
+    const ok = reply?.ok === true;
+    if (epoch !== this.epoch) return ok; // 请求在飞时已被 uncover/dispose:不再改状态
+    this.coveredFlag = ok;
+    if (ok) {
+      this.origins.clear();
+      for (const panel of panels) this.origins.set(panel.tag, { x: panel.x, y: panel.y });
+    }
+    return ok;
+  }
+
+  async setCursor(name: ShieldCursor): Promise<boolean> {
+    const reply = await this.request((id) => JSON.stringify({ id, cmd: 'cursor', name }));
+    return reply?.ok === true;
+  }
+
+  /** 幂等;没盖着时直接结束。失败也不抛:助手不在时挡板已随进程消失 */
+  async uncover(): Promise<void> {
+    this.epoch += 1;
+    this.coveredFlag = false;
+    this.origins.clear();
+    if (!this.transport || this.transport.exited) return;
+    // 即使以为没盖着也发一次:上次 cover 可能应答丢失但助手其实已建好挡板,
+    // 多收起一次没有代价(助手侧幂等)
+    await this.request((id) => JSON.stringify({ id, cmd: 'uncover' }));
+  }
+
+  onInput(handler: (tag: string, input: InputSpec) => void): void {
+    this.inputHandler = handler;
+  }
+
+  /** 测试用:把一行当助手输出喂进同一条解析与分发路径,返回接受的帧数 */
+  ingestLine(line: string): number {
+    const frame = parseShieldFrame(line);
+    if (!frame) return 0;
+    if (isShieldEvent(frame)) {
+      const origin = this.origins.get(frame.tag);
+      const handler = this.inputHandler;
+      if (handler && origin) {
+        const input = toInputSpec(frame, origin);
+        if (input) {
+          try {
+            handler(frame.tag, input);
+          } catch (err) {
+            this.log(`挡板事件分发失败: ${err instanceof Error ? err.message : String(err)}`);
+          }
+        }
+      }
+      return 1;
+    }
+    const pending = this.pending.get(frame.id);
+    if (pending) {
+      this.pending.delete(frame.id);
+      clearTimeout(pending.timer);
+      pending.resolve(frame);
+    }
+    return 1;
+  }
+
+  async post(events: PostedEvent[]): Promise<{ ok: boolean; error?: string }> {
+    const reply = await this.request((id) => JSON.stringify({ id, cmd: 'post', events }));
+    if (!reply) return { ok: false, error: 'unavailable' };
+    return reply.error === undefined ? { ok: reply.ok } : { ok: reply.ok, error: reply.error };
+  }
+
+  /** null = 助手不可用(没拉起、超时、没报告) */
+  async axTrusted(): Promise<boolean | null> {
+    const reply = await this.request((id) => JSON.stringify({ id, cmd: 'ax' }));
+    return typeof reply?.trusted === 'boolean' ? reply.trusted : null;
+  }
+
+  /** 同步结束进程,可重复调用,永不抛出 */
+  dispose(): void {
+    this.disposed = true;
+    this.epoch += 1;
+    this.settle(null);
+    const transport = this.transport;
+    this.transport = null;
+    this.coveredFlag = false;
+    this.origins.clear();
+    if (transport && !transport.exited) {
+      try {
+        transport.kill();
+      } catch {
+        // 进程已经不在,没什么可收拾的
+      }
+    }
+  }
+}
+
+function isShieldEvent(frame: ShieldEvent | ShieldReply): frame is ShieldEvent {
+  return 'event' in frame;
+}
