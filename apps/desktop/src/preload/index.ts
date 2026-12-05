@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type {
   AppInfo,
   CaptureResult,
@@ -22,9 +22,18 @@ const bridge: SnapmateBridge = {
     ipcRenderer.invoke('export:save', png, source),
   exportSaveAs: (png: Uint8Array): Promise<string | null> =>
     ipcRenderer.invoke('export:save-as', png),
-  stageFile: (png: Uint8Array): Promise<string> => ipcRenderer.invoke('file:stage', png),
+  stageFile: (png: Uint8Array, name?: string): Promise<string> => ipcRenderer.invoke('file:stage', png, name),
   historyList: () => ipcRenderer.invoke('history:list'),
   historyDelete: (id: string) => ipcRenderer.invoke('history:delete', id),
+  historyClear: () => ipcRenderer.invoke('history:clear'),
+  onOcrIndexed: (cb: (id: string) => void): (() => void) => {
+    const handler = (_: unknown, id: string): void => cb(id);
+    ipcRenderer.on('ocr:indexed', handler);
+    return () => {
+      ipcRenderer.removeListener('ocr:indexed', handler);
+    };
+  },
+  ocrPending: () => ipcRenderer.invoke('ocr:pending'),
   openInEditor: (path: string) => ipcRenderer.invoke('editor:open', path),
   pin: (path: string) => ipcRenderer.invoke('pin:create', path),
   pinRendered: (png: Uint8Array): Promise<void> => ipcRenderer.invoke('pin:rendered', png),
@@ -34,6 +43,17 @@ const bridge: SnapmateBridge = {
   saveBytesAs: (bytes: Uint8Array, name: string): Promise<string | null> =>
     ipcRenderer.invoke('file:save-bytes-as', bytes, name),
   reveal: (path: string) => ipcRenderer.invoke('shell:reveal', path),
+  ocr: (path: string): Promise<string> => ipcRenderer.invoke('ocr:recognize', path),
+  historySearch: (q: string) => ipcRenderer.invoke('history:search', q),
+  importToHistory: (path: string) => ipcRenderer.invoke('import:history', path),
+  // File 能跨 contextBridge(结构化克隆),磁盘路径只能在主进程侧解析
+  pathForFile: (file: unknown): string => {
+    try {
+      return webUtils.getPathForFile(file as File);
+    } catch {
+      return '';
+    }
+  },
   stopRecording: (): Promise<RecordingResult> => ipcRenderer.invoke('recording:stop'),
 };
 

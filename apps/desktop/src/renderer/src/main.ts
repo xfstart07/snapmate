@@ -73,6 +73,10 @@ const el = {
   toolbar: $('#toolbar'),
   toolOptions: $('#toolOptions'),
   bgPanel: $('#bgPanel'),
+  ocrPanel: $('#ocrPanel'),
+  ocrText: $<HTMLTextAreaElement>('#ocrText'),
+  ocrStat: $('#ocrStat'),
+  ocrError: $('#ocrError'),
   actions: $('#actions'),
   cropBar: $('#cropBar'),
   toast: $('#toast'),
@@ -159,6 +163,10 @@ function buildToolbar(): void {
   el.toolbar.appendChild(toolButton('crop', 'crop', '裁剪 X'));
   const bgBtn = actionButton('backdrop', '背景', () => toggleBgPanel(), 'tb-bg');
   el.toolbar.appendChild(bgBtn);
+  const ocrBtn = actionButton('ocr', '提取图中的文字 (OCR)', () => void doOcr(), 'tb-ocr');
+  ocrBtn.setAttribute('aria-label', '提取图中的文字');
+  ocrBtn.appendChild(spin());
+  el.toolbar.appendChild(ocrBtn);
 
   buildToolOptions();
   buildBgPanel();
@@ -169,6 +177,54 @@ function buildToolbar(): void {
   const save = actButton('save', '保存', () => void doSave(), 'act-save', '保存为文件  ⌘S');
   save.classList.add('primary');
   el.actions.appendChild(save);
+}
+
+/* ---------- OCR 提取文字 ---------- */
+let ocrSeq = 0; // 连点 / 换图时,在途的识别结果一律作废
+let ocrBusy = false;
+
+function setOcrState(state: 'busy' | 'done' | 'empty' | 'error'): void {
+  el.ocrPanel.dataset.state = state;
+  el.ocrPanel.hidden = false;
+  ocrCopy.disabled = state !== 'done';
+  $<HTMLButtonElement>('#tb-ocr').classList.toggle('busy', state === 'busy');
+}
+
+function closeOcr(): void {
+  ocrSeq += 1;
+  ocrBusy = false;
+  el.ocrPanel.hidden = true;
+  $<HTMLButtonElement>('#tb-ocr').classList.remove('busy');
+}
+
+async function doOcr(): Promise<void> {
+  if (!store || ocrBusy) return;
+  const doc = store.doc;
+  const seq = ++ocrSeq;
+  ocrBusy = true;
+  setOcrState('busy');
+  try {
+    // 没改过的图直接认历史里的原图,省一次渲染落盘
+    const path = isPristine(doc) ? doc.imageKey : await snap.stageFile(await encodeDoc(doc), 'ocr');
+    const text = await snap.ocr(path);
+    if (seq !== ocrSeq) return;
+    ocrBusy = false;
+    el.ocrText.value = text;
+    const lines = text.split('\n').filter(Boolean).length;
+    el.ocrStat.textContent = lines ? `${lines} 行 · ${text.replace(/\s/g, '').length} 字` : '';
+    setOcrState(lines ? 'done' : 'empty');
+    // 结果默认全选:识别完直接 ⌘C 就能拿走全文(正在输入标注文字时不抢焦点)
+    if (lines && el.textEntry.hidden) {
+      el.ocrText.focus();
+      el.ocrText.select();
+    }
+  } catch (err) {
+    if (seq !== ocrSeq) return;
+    ocrBusy = false;
+    el.ocrError.textContent = err instanceof Error ? err.message : String(err);
+    el.ocrStat.textContent = '';
+    setOcrState('error');
+  }
 }
 
 /* ---------- Quick Access:把图拖到任意 app ----------
@@ -221,6 +277,18 @@ function dragHandle(): HTMLButtonElement {
   return b;
 }
 
+const ocrCopy = $<HTMLButtonElement>('#ocr-copy');
+ocrCopy.innerHTML = `${iconSvg('copy')}<span>复制全部</span>`;
+ocrCopy.addEventListener('click', () => {
+  if (!el.ocrText.value) return;
+  void navigator.clipboard
+    .writeText(el.ocrText.value)
+    .then(() => toast('已复制全部文字'))
+    .catch((err: unknown) => toast(`复制失败:${err instanceof Error ? err.message : String(err)}`));
+});
+$<HTMLButtonElement>('#ocr-close').innerHTML = iconSvg('close');
+$<HTMLButtonElement>('#ocr-close').addEventListener('click', closeOcr);
+
 /** 所有文档变更的唯一入口:撤销栈 + 让暂存图失效 */
 function commit(cmd: Command): void {
   if (!store) return;
@@ -237,6 +305,12 @@ function toolButton(id: Tool, icon: IconName, tip: string): HTMLButtonElement {
   b.innerHTML = iconSvg(icon);
   b.addEventListener('click', () => setTool(id));
   return b;
+}
+
+function spin(): HTMLSpanElement {
+  const s = document.createElement('span');
+  s.className = 'spin';
+  return s;
 }
 
 function actionButton(
@@ -415,6 +489,7 @@ async function loadIntoEditor(path: string): Promise<void> {
   }
   // 连续截图时解码可能乱序完成:只认最新发起的那一次
   if (seq !== loadSeq) return;
+  closeOcr(); // 换了图,上一张的识别结果不再相关
   const size = { width: img.naturalWidth, height: img.naturalHeight };
   const doc = createDoc(path, size);
   images = new Map([[path, img]]);
@@ -744,6 +819,16 @@ const TOOL_KEYS: Record<string, Tool> = {
 document.addEventListener('keydown', (e) => {
   if (!store || !el.textEntry.hidden) return;
   const meta = e.metaKey || e.ctrlKey;
+  if (e.target === el.ocrText) {
+    // 识别结果框里:带修饰键的按键(⌘C / ⌘A…)和方向键留给文本选择;
+    // 无修饰键的单个字母对只读文本框没意义,当成工具快捷键并把焦点交还画布
+    if (e.key === 'Escape') {
+      closeOcr();
+      return;
+    }
+    if (meta || e.altKey || e.key.length !== 1 || e.key === ' ') return;
+    el.ocrText.blur();
+  }
   if (meta && e.key.toLowerCase() === 'z') {
     e.preventDefault();
     if (e.shiftKey) redo();
@@ -793,5 +878,8 @@ if (isTest) {
       await doCopy();
     },
     stagedPath: () => staged.path,
+    /** OCR 面板当前状态;面板关着时为空串 */
+    ocrState: () => (el.ocrPanel.hidden ? '' : el.ocrPanel.dataset.state ?? ''),
+    ocrStat: () => el.ocrStat.textContent ?? '',
   };
 }

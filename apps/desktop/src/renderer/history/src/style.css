@@ -50,6 +50,104 @@ body {
   outline-offset: 1px;
 }
 
+/* ---------- 搜索框 ---------- */
+.searchBox {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  width: 236px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.05);
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    width 0.18s ease;
+}
+.searchBox:hover {
+  border-color: var(--line-strong);
+}
+.searchBox:focus-within {
+  width: 290px;
+  border-color: var(--accent);
+  background: rgba(13, 13, 17, 0.55);
+}
+.searchBox .glyph {
+  display: grid;
+  place-items: center;
+  margin-left: 10px;
+  color: var(--dim);
+  flex: none;
+}
+.searchBox .glyph svg {
+  width: 14px;
+  height: 14px;
+}
+#search {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 7px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+#search::placeholder {
+  color: var(--dim);
+}
+#search::-webkit-search-cancel-button {
+  display: none;
+}
+#search-clear {
+  width: 22px;
+  height: 22px;
+  margin-right: 4px;
+  flex: none;
+  color: var(--dim);
+}
+#search-clear svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* ---------- 拖入导入:整个窗口都是落点 ---------- */
+#dropZone {
+  position: fixed;
+  inset: 8px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 2px dashed var(--accent);
+  border-radius: 14px;
+  background: rgba(13, 13, 17, 0.74);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  color: var(--text);
+  font-size: 14px;
+  pointer-events: none;
+  animation: drop-in 0.14s ease;
+}
+@keyframes drop-in {
+  from {
+    opacity: 0;
+  }
+}
+#dropZone .glyph {
+  color: var(--accent);
+}
+#dropZone .glyph svg {
+  width: 40px;
+  height: 40px;
+  stroke-width: 1.3;
+}
+
 /* ---------- 网格 ---------- */
 #grid {
   flex: 1;
@@ -104,7 +202,7 @@ body {
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain; /* 整张图都看得见:宽条形的区域截图不该被裁掉两头 */
   display: block;
   transition: filter 0.2s ease;
 }
@@ -147,6 +245,28 @@ body {
 .tools .tb svg {
   width: 16px;
   height: 16px;
+}
+
+/* 文字搜索命中:图上压一条"命中处的那一行" */
+.hit {
+  padding: 6px 10px 6px 9px;
+  border-left: 2px solid var(--accent);
+  background: var(--panel-solid);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.hit mark {
+  background: rgba(255, 214, 10, 0.26);
+  color: #ffe36e;
+  border-radius: 3px;
+  padding: 0 1px;
 }
 
 /* 左上角的选择状态 */
@@ -238,12 +358,45 @@ body {
 #status {
   flex: none;
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 16px;
+  padding: 8px 10px 8px 16px;
   border-top: 1px solid var(--line);
   font-size: 11px;
   color: var(--dim);
+}
+
+/* 底栏右侧的"清空历史":点一次变红再确认,不用弹对话框 */
+.link {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dim);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.link svg {
+  width: 13px;
+  height: 13px;
+}
+.link:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.link.confirm {
+  color: var(--danger);
+  font-weight: 600;
+}
+.link.confirm:hover {
+  background: rgba(255, 69, 58, 0.14);
 }
 
 /* ---------- 选中后的批量操作条 ---------- */
@@ -297,8 +450,12 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #selBar {
+  #selBar,
+  #dropZone {
     animation: none;
+  }
+  .searchBox {
+    transition: none;
   }
   .card,
   .tools,

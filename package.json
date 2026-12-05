@@ -8,7 +8,8 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "e2e": "pnpm --filter snapmate-desktop e2e"
+    "e2e": "pnpm --filter snapmate-desktop e2e",
+    "build:native": "node scripts/build-native.mjs"
   },
   "engines": {
     "node": ">=22"

@@ -1,11 +1,14 @@
 import { app, BrowserWindow } from 'electron';
+import { mkdirSync, rmSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { APP_NAME, type RecordingResult } from '@snapmate/shared';
 import { captureDir, captureTo } from './capture';
 import { copyFileToClipboard, saveFileAs } from './export';
 import { HistoryStore } from './history';
-import { dragLog, registerIpc } from './ipc';
+import { OcrService } from './ocr';
+import { dragLog, registerIpc, searchHistory } from './ipc';
 import { OverlayManager } from './overlay';
 import {
   requestScreenAccess,
@@ -24,7 +27,32 @@ let quitting = false;
 const overlayManager = new OverlayManager();
 const windowCapture = new WindowCaptureManager();
 const recorder = new RecorderService();
-const history = new HistoryStore();
+const isTest = process.env['SNAPMATE_TEST'] === '1';
+if (isTest) {
+  // e2e 用一次性的数据目录:不碰用户真实的历史/录屏,删除也不进废纸篓,每次都从干净状态开始
+  const dir = join(tmpdir(), 'snapmate-e2e');
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  app.setPath('userData', dir);
+}
+const history = new HistoryStore({ trash: !isTest });
+const ocr = new OcrService({ dir: () => join(app.getPath('userData'), 'ocr') });
+
+// 历史是唯一的真相,OCR 文字索引只是它的派生数据:条目进来就排队识别,离开就作废。
+// 截图、导入、编辑器保存……所有入口都走这两条订阅,不会漏也不会重复。
+history.onAdded((entry) => ocr.enqueue(entry.id, entry.path));
+history.onRemoved((ids) => {
+  for (const id of ids) ocr.forget(id);
+});
+ocr.onIndexed((id) => {
+  for (const win of BrowserWindow.getAllWindows()) {
+    try {
+      if (!win.isDestroyed()) win.webContents.send('ocr:indexed', id);
+    } catch {
+      // 窗口正在销毁
+    }
+  }
+});
 const pins = new PinManager({
   openInEditor: (path) => showInEditor(path),
   copy: copyFileToClipboard,
@@ -122,7 +150,6 @@ function openRecording(path: string): void {
 
 /** 录屏:overlay 选区 → 原生助手开录 → 顶部控制条 */
 async function runRegionRecording(): Promise<void> {
-  const isTest = process.env['SNAPMATE_TEST'] === '1';
   const granted = isTest ? screenAccessProbe() : await requestScreenAccess();
   if (!granted) {
     console.error('[snapmate] 无屏幕录制权限,取消录屏');
@@ -178,7 +205,6 @@ function captureFullscreenToEditor(): void {
 
 /** 区域截图:overlay 拖选 → 裁剪字节落盘 → 编辑器 */
 async function runRegionCapture(): Promise<void> {
-  const isTest = process.env['SNAPMATE_TEST'] === '1';
   // 测试环境静默探测,不弹权限框(由 e2e 决定跳过)
   const granted = isTest ? screenAccessProbe() : await requestScreenAccess();
   if (!granted) {
@@ -201,7 +227,6 @@ async function runRegionCapture(): Promise<void> {
 
 /** 窗口截图:picker 选窗口 → 整屏裁剪 → 编辑器 */
 async function runWindowCapture(): Promise<void> {
-  const isTest = process.env['SNAPMATE_TEST'] === '1';
   const granted = isTest ? screenAccessProbe() : await requestScreenAccess();
   if (!granted) {
     console.error('[snapmate] 无屏幕录制权限,取消窗口截图');
@@ -225,6 +250,8 @@ app.setName(APP_NAME);
 
 app.whenReady().then(() => {
   history.sweep();
+  // 旧截图的 OCR 索引只补最近 50 张,更老的等搜索命中时再看需求
+  for (const entry of history.list().slice(0, 50)) ocr.enqueue(entry.id, entry.path);
   editorWindow = createEditorWindow();
   createTray({
     regionCapture: () => void runRegionCapture(),
@@ -247,12 +274,13 @@ app.whenReady().then(() => {
   registerIpc({
     history,
     pins,
+    ocr,
     showInEditor,
     stopRecording,
   });
 
   // e2e 钩子:仅测试环境暴露触发入口,避免 e2e 依赖全局热键
-  if (process.env['SNAPMATE_TEST'] === '1') {
+  if (isTest) {
     (globalThis as Record<string, unknown>)['__snapmateTest'] = {
       runRegionCapture: () => void runRegionCapture(),
       captureFullscreenToEditor: () => void captureFullscreenToEditor(),
@@ -268,6 +296,16 @@ app.whenReady().then(() => {
       recordRegion: () => void runRegionRecording(),
       stopRecording: () => stopRecording(),
       recordingActive: () => recorder.active,
+      ocrText: (p: string) => ocr.recognize(p).then((t) => t.split('\n')),
+      ocrPending: () => ocr.pendingCount(),
+      historySearch: (q: string) =>
+        searchHistory(history, ocr, q).map((e) => ({ id: e.id, snippet: e.snippet })),
+      importIntoHistory: (p: string) => {
+        const entry = history.import(p);
+        return entry ? { id: entry.id } : null;
+      },
+      clearHistory: () => history.clear(),
+      historyDelete: (id: string) => history.delete(id),
     };
   }
 });

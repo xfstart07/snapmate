@@ -32,6 +32,18 @@ export interface TestHook {
   stopRecording(): Promise<{ ok: boolean; path?: string; error?: string }>;
   /** 是否有录制在进行 */
   recordingActive(): boolean;
+  /** OCR:识别一张图的文字(逐行) */
+  ocrText(path: string): Promise<string[]>;
+  /** 历史文字搜索(OCR 索引);命中条目带图中命中处的摘要 */
+  historySearch(q: string): Promise<Array<{ id: string; snippet?: string }>>;
+  /** 还在后台排队等 OCR 索引的条数 */
+  ocrPending(): number;
+  /** 把一张 PNG 导入历史 */
+  importIntoHistory(path: string): Promise<{ id: string } | null>;
+  /** 清空历史,返回清掉的条数 */
+  clearHistory(): Promise<number>;
+  /** 删除一条历史(走与历史页删除按钮相同的链路) */
+  historyDelete(id: string): Promise<void>;
 }
 
 export interface EditorDoc {
@@ -51,6 +63,10 @@ export interface EditorHook {
   copy(): Promise<void>;
   /** Quick Access 暂存图路径;还没渲染好时为 null */
   stagedPath(): string | null;
+  /** OCR 面板状态(busy / done / empty / error);面板关着时为空串 */
+  ocrState(): string;
+  /** OCR 面板上的统计文字(几行几字) */
+  ocrStat(): string;
 }
 
 export type { ElectronApplication, Page };
@@ -97,16 +113,23 @@ export const test = base.extend<{ app: ElectronApplication }>({
   },
 });
 
-/** 调用主进程测试钩子 */
+/** 调用主进程测试钩子(可带参数) */
 export function hook<K extends keyof TestHook>(
   app: ElectronApplication,
   name: K,
+  ...args: Parameters<TestHook[K]>
 ): Promise<ReturnType<TestHook[K]>> {
-  return app.evaluate((_electron, n: string) => {
-    return (globalThis as unknown as { __snapmateTest: TestHook }).__snapmateTest[
-      n as keyof TestHook
-    ]();
-  }, name) as Promise<ReturnType<TestHook[K]>>;
+  return app.evaluate(
+    (_electron, payload: { name: string; args: unknown[] }) => {
+      const hookMap = (
+        globalThis as unknown as {
+          __snapmateTest: Record<string, (...a: unknown[]) => unknown>;
+        }
+      ).__snapmateTest;
+      return hookMap[payload.name](...payload.args);
+    },
+    { name, args },
+  ) as Promise<ReturnType<TestHook[K]>>;
 }
 
 /** 没有屏幕录制权限就显式跳过,不静默 */

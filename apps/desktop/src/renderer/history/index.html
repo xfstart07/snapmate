@@ -13,6 +13,18 @@
   <body>
     <header id="top">
       <div id="filters" class="seg" role="tablist" aria-label="按来源筛选"></div>
+      <div class="searchBox">
+        <span class="glyph" aria-hidden="true"></span>
+        <input
+          id="search"
+          type="search"
+          placeholder="搜索图片中的文字"
+          aria-label="搜索图片中的文字"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <button id="search-clear" class="tb" type="button" aria-label="清除搜索" hidden></button>
+      </div>
     </header>
 
     <main id="grid"></main>
@@ -25,8 +37,14 @@
 
     <footer id="status">
       <span id="stat"></span>
-      <span class="hint">拖拽缩略图可直接交给其他应用 · 双击进编辑器</span>
+      <span class="hint">双击进编辑器 · 拖出缩略图交给其他应用 · 把图片拖进来导入</span>
+      <button id="clearAll" class="link" type="button" hidden></button>
     </footer>
+
+    <div id="dropZone" hidden>
+      <div class="glyph"></div>
+      <div class="lead">松开,导入到历史记录</div>
+    </div>
 
     <div id="selBar" class="glass" hidden></div>
     <div id="toast" class="toast" role="status"></div>

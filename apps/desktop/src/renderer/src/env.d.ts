@@ -13,6 +13,9 @@ declare global {
       copy(): Promise<void>;
       /** Quick Access 暂存图路径;还没渲染好时为 null */
       stagedPath(): string | null;
+      /** OCR 面板当前状态;面板关着时为空串 */
+      ocrState(): string;
+      ocrStat(): string;
     };
   }
 }

@@ -30,12 +30,18 @@ export interface SnapmateBridge {
   exportSave(png: Uint8Array, source: CaptureSource): Promise<CaptureResult>;
   /** 导出:系统保存对话框;用户取消返回 null */
   exportSaveAs(png: Uint8Array): Promise<string | null>;
-  /** 暂存渲染结果为临时文件(Quick Access 拖出用;同一文件反复覆盖) */
-  stageFile(png: Uint8Array): Promise<string>;
+  /** 暂存渲染结果为临时文件;name 区分用途(默认 Quick Access 拖出,ocr 给识别读),同名反复覆盖 */
+  stageFile(png: Uint8Array, name?: string): Promise<string>;
   /** 历史记录(最新的在前) */
   historyList(): Promise<HistoryEntry[]>;
   /** 删除历史记录(移进废纸篓,可找回) */
   historyDelete(id: string): Promise<void>;
+  /** 清空全部历史(移进废纸篓),返回清掉的条数 */
+  historyClear(): Promise<number>;
+  /** OCR 后台索引:一张图识别完成(有结果或没有都算),搜索页据此刷新 */
+  onOcrIndexed(cb: (id: string) => void): () => void;
+  /** 还在排队等 OCR 索引的历史条数 */
+  ocrPending(): Promise<number>;
   /** 在编辑器中打开一张已有截图 */
   openInEditor(path: string): Promise<void>;
   /** 贴图:把一张截图钉在屏幕最前 */
@@ -52,6 +58,14 @@ export interface SnapmateBridge {
   saveBytesAs(bytes: Uint8Array, name: string): Promise<string | null>;
   /** 在 Finder 中显示一个文件 */
   reveal(path: string): Promise<void>;
+  /** OCR:识别一张图里的文字(逐行换行分隔) */
+  ocr(path: string): Promise<string>;
+  /** 历史搜索:按图片中的文字(OCR 索引)过滤,空格分隔的多个词都要出现;空串返回全部(无摘要) */
+  historySearch(q: string): Promise<HistoryHit[]>;
+  /** 把磁盘上的一张 PNG 导入历史(复制,不动原文件) */
+  importToHistory(path: string): Promise<HistoryEntry | null>;
+  /** 拖放导入用:拿 drop 进来的 File 的磁盘路径(preload 里走 webUtils) */
+  pathForFile(file: unknown): string;
   /** 停止录制并打开结果窗口 */
   stopRecording(): Promise<RecordingResult>;
 }
@@ -73,6 +87,9 @@ export interface HistoryEntry {
   width: number;
   height: number;
 }
+
+/** 文字搜索命中:历史条目 + 图中命中处的那一行 */
+export type HistoryHit = HistoryEntry & { snippet?: string };
 
 export interface PinState {
   /** 相对逻辑原始尺寸的比例,1 = 截图时的大小 */
@@ -178,3 +195,5 @@ export interface PickerBridge {
   confirm(payload: OverlayConfirmPayload, png: Uint8Array): void;
   cancel(): void;
 }
+
+export { foldSearchText, locateFolded } from './textSearch';

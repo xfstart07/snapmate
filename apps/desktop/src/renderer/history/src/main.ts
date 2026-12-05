@@ -1,5 +1,5 @@
-import { SOURCE_LABEL } from '@snapmate/shared';
-import type { CaptureSource, HistoryEntry, SnapmateBridge } from '@snapmate/shared';
+import { locateFolded, SOURCE_LABEL } from '@snapmate/shared';
+import type { CaptureSource, HistoryEntry, HistoryHit, SnapmateBridge } from '@snapmate/shared';
 import { iconButton, iconSvg, type IconName } from '../../shared/icons';
 
 declare global {
@@ -11,18 +11,24 @@ declare global {
 type Filter = 'all' | CaptureSource;
 
 const snap = window.snapmate;
+const search = document.querySelector<HTMLInputElement>('#search')!;
 const grid = document.querySelector<HTMLDivElement>('#grid')!;
 const empty = document.querySelector<HTMLDivElement>('#empty')!;
 const filters = document.querySelector<HTMLDivElement>('#filters')!;
 const stat = document.querySelector<HTMLSpanElement>('#stat')!;
 const selBar = document.querySelector<HTMLDivElement>('#selBar')!;
 const toastEl = document.querySelector<HTMLDivElement>('#toast')!;
+const searchClear = document.querySelector<HTMLButtonElement>('#search-clear')!;
+const dropZone = document.querySelector<HTMLDivElement>('#dropZone')!;
+const clearAll = document.querySelector<HTMLButtonElement>('#clearAll')!;
 
 const ORDER: CaptureSource[] = ['region', 'window', 'fullscreen', 'merge', 'import'];
 
-let entries: HistoryEntry[] = []; // 最新的在前
+let entries: HistoryEntry[] = []; // 当前视图(搜索后的结果)
 let filter: Filter = 'all';
 let focusId: string | null = null;
+let pendingOcr = 0; // 还在后台识别文字、暂时搜不到的条数
+let renderedSig = ''; // 上次画网格时的内容签名:没变就不重画(保住焦点和滚动位置)
 const selected = new Map<string, HistoryEntry>();
 
 /* ---------- 小工具 ---------- */
@@ -95,32 +101,128 @@ function paintSelection(): void {
 }
 
 /* ---------- 渲染 ---------- */
+let refreshSeq = 0;
+/** 重新取数:有检索词走文字搜索,否则取全部;顺带带上"还有几张在识别" */
 async function refresh(): Promise<void> {
-  entries = await snap.historyList();
+  const q = query();
+  const seq = ++refreshSeq;
+  const [found, pending] = await Promise.all([
+    q ? snap.historySearch(q) : snap.historyList(),
+    snap.ocrPending(),
+  ]);
+  // 输入比检索快,或后台索引事件插队:只认最后一次发起的结果
+  if (seq !== refreshSeq) return;
+  entries = found;
+  pendingOcr = pending;
   for (const id of [...selected.keys()]) {
     if (!entries.some((e) => e.id === id)) selected.delete(id);
   }
   render();
 }
 
+function query(): string {
+  return search.value.trim();
+}
+
+const tokensOf = (q: string): string[] => q.trim().split(/\s+/).filter(Boolean);
+
 function render(): void {
   const list = visible();
+  const q = query();
   renderFilters();
-  grid.innerHTML = '';
-  for (const entry of list) grid.appendChild(card(entry));
+  // 后台每识别完一张都会刷新一次:内容没变就只更新状态文字,网格原样留着
+  const sig = `${filter}|${list.map((e) => `${e.id}:${hitOf(e)}`).join('|')}`;
+  if (sig !== renderedSig) {
+    renderedSig = sig;
+    grid.innerHTML = '';
+    for (const entry of list) grid.appendChild(card(entry));
+    if (focusId && !list.some((e) => e.id === focusId)) focusId = null;
+  }
 
   empty.hidden = list.length > 0;
   const lead = empty.querySelector<HTMLElement>('.lead')!;
   const keys = empty.querySelector<HTMLElement>('.keys')!;
-  if (entries.length === 0) {
+  keys.hidden = q.length > 0 || entries.length > 0;
+  const scope = filter === 'all' ? '截图' : `${labelOf(filter)}截图`;
+  if (q) {
+    lead.textContent =
+      pendingOcr > 0 ? `暂时没有含「${q}」的${scope},${pendingOcr} 张还在识别` : `没有含「${q}」的${scope}`;
+  } else if (entries.length === 0) {
     lead.textContent = '还没有截图';
-    keys.hidden = false;
   } else {
-    lead.textContent = `没有${labelOf(filter)}截图`;
-    keys.hidden = true;
+    lead.textContent = `没有${scope}`;
   }
-  stat.textContent = `共 ${entries.length} 张 · 保留 30 天后自动清理`;
+  renderStat(q);
+  renderClearAll();
   renderSelBar();
+}
+
+/* 清空历史是破坏性操作:第一次点只是变成红色的"确认",4 秒内再点才真的清 */
+let confirmTimer: ReturnType<typeof setTimeout> | undefined;
+function renderClearAll(): void {
+  clearAll.hidden = entries.length === 0;
+  if (clearAll.classList.contains('confirm')) return;
+  clearAll.innerHTML = `${iconSvg('trash')}<span>清空历史</span>`;
+}
+
+clearAll.addEventListener('click', () => {
+  if (!clearAll.classList.contains('confirm')) {
+    clearAll.classList.add('confirm');
+    clearAll.innerHTML = `${iconSvg('trash')}<span>确认清空 ${entries.length} 张?(进废纸篓)</span>`;
+    clearTimeout(confirmTimer);
+    confirmTimer = setTimeout(() => {
+      clearAll.classList.remove('confirm');
+      renderClearAll();
+    }, 4000);
+    return;
+  }
+  clearTimeout(confirmTimer);
+  clearAll.classList.remove('confirm');
+  void (async () => {
+    try {
+      const n = await snap.historyClear();
+      clearSelection();
+      await refresh();
+      toast(n > 0 ? `已清空,${n} 张都移进了废纸篓` : '历史已经是空的');
+    } catch (err) {
+      toast(`清空失败:${err instanceof Error ? err.message : String(err)}`);
+    }
+  })();
+});
+
+function renderStat(q: string): void {
+  const indexing = pendingOcr > 0 ? ` · 正在识别 ${pendingOcr} 张截图里的文字` : '';
+  stat.textContent = q
+    ? `找到 ${entries.length} 张含「${q}」${indexing}`
+    : `共 ${entries.length} 张 · 保留 30 天后自动清理${indexing}`;
+}
+
+function hitOf(entry: HistoryEntry): string {
+  return (entry as HistoryHit).snippet ?? '';
+}
+
+/** 把摘要里命中的词高亮出来,让人一眼看到"为什么搜到这张"(与主进程同一套归一规则) */
+function highlight(text: string, tokens: string[]): DocumentFragment {
+  const frag = document.createDocumentFragment();
+  let at = 0;
+  while (at < text.length) {
+    // 几个词里取最先出现的那个;同一起点时取更长的
+    let best: [number, number] | null = null;
+    for (const token of tokens) {
+      const found = locateFolded(text, token, at);
+      if (found && (!best || found[0] < best[0] || (found[0] === best[0] && found[1] > best[1]))) best = found;
+    }
+    if (!best) {
+      frag.append(text.slice(at));
+      break;
+    }
+    frag.append(text.slice(at, best[0]));
+    const mark = document.createElement('mark');
+    mark.textContent = text.slice(best[0], best[1]);
+    frag.append(mark);
+    at = best[1];
+  }
+  return frag;
 }
 
 function renderFilters(): void {
@@ -205,13 +307,22 @@ function card(entry: HistoryEntry): HTMLElement {
   );
   thumb.append(img, pick, tools);
 
+  el.append(thumb);
+  const hit = hitOf(entry);
+  if (hit) {
+    // 搜到这张时,把图里命中的那一行摆在缩略图下面
+    const row = node('div', 'hit');
+    row.append(highlight(hit, tokensOf(query())));
+    el.append(row);
+  }
+
   const meta = node('div', 'meta');
   meta.append(
     node('span', 'src', SOURCE_LABEL[entry.source]),
     node('span', 'dim', `${entry.width} × ${entry.height}`),
     node('time', '', timeStr(entry.createdAt)),
   );
-  el.append(thumb, meta);
+  el.append(meta);
   return el;
 }
 
@@ -322,6 +433,15 @@ async function merge(direction: 'x' | 'y'): Promise<void> {
 /* ---------- 键盘 ---------- */
 document.addEventListener('keydown', (e) => {
   const mod = e.metaKey || e.ctrlKey;
+  // 焦点在搜索框里:按键归输入框(⌘A 选中文字,而不是选中全部卡片)
+  if (e.target === search) {
+    if (e.key === 'Escape' && search.value) {
+      search.value = '';
+      syncSearchClear();
+      void refresh();
+    }
+    return;
+  }
   const list = visible();
   if (mod && e.key.toLowerCase() === 'a') {
     e.preventDefault();
@@ -377,8 +497,86 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+/* ---------- 文字搜索 ---------- */
+function syncSearchClear(): void {
+  searchClear.hidden = search.value.length === 0;
+}
+
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+search.addEventListener('input', () => {
+  syncSearchClear();
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => void refresh(), 200);
+});
+searchClear.addEventListener('click', () => {
+  search.value = '';
+  syncSearchClear();
+  search.focus();
+  void refresh();
+});
+document.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
+    e.preventDefault();
+    search.focus();
+    search.select();
+  }
+});
+
+// 后台一张图识别完就补刷:检索结果和"还有几张在识别"会自己长出来
+let indexTimer: ReturnType<typeof setTimeout> | undefined;
+snap.onOcrIndexed(() => {
+  clearTimeout(indexTimer);
+  indexTimer = setTimeout(() => void refresh(), 200);
+});
+
+/* ---------- 拖放导入:整个窗口都是落点 ---------- */
+const hasFiles = (e: DragEvent): boolean => Array.from(e.dataTransfer?.types ?? []).includes('Files');
+let dragDepth = 0;
+
+window.addEventListener('dragenter', (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  dragDepth += 1;
+  dropZone.hidden = false;
+});
+window.addEventListener('dragover', (e) => {
+  if (hasFiles(e)) e.preventDefault();
+});
+// 进出子元素会成对触发 dragenter / dragleave,数到 0 才是真的离开了窗口
+window.addEventListener('dragleave', () => {
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (dragDepth === 0) dropZone.hidden = true;
+});
+window.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dragDepth = 0;
+  dropZone.hidden = true;
+  const files = [...(e.dataTransfer?.files ?? [])];
+  if (files.length === 0) return;
+  void (async () => {
+    let imported = 0;
+    let skipped = 0;
+    for (const file of files) {
+      const p = snap.pathForFile(file);
+      if (!p) {
+        skipped += 1;
+        continue;
+      }
+      // 复制进历史,不动原文件;文字索引由主进程在入历史时自动排队
+      if (await snap.importToHistory(p)) imported += 1;
+      else skipped += 1;
+    }
+    await refresh();
+    if (imported > 0) toast(`已导入 ${imported} 张${skipped > 0 ? `,${skipped} 个不是 PNG 已跳过` : ''}`);
+    else toast(skipped > 0 ? '只能导入 PNG 图片' : '没有可导入的图片');
+  })();
+});
+
 /* ---------- 入口 ---------- */
 empty.querySelector('.glyph')!.innerHTML = iconSvg('history');
+document.querySelector('.searchBox .glyph')!.innerHTML = iconSvg('search');
+searchClear.innerHTML = iconSvg('close');
+dropZone.querySelector('.glyph')!.innerHTML = iconSvg('importTo');
 snap.onImage(() => void refresh());
 void refresh();
 
@@ -386,5 +584,7 @@ if (snap.testMode) {
   (window as unknown as Record<string, unknown>)['__snapmateHistory'] = {
     count: () => entries.length,
     selectedCount: () => selected.size,
+    pending: () => pendingOcr,
+    stat: () => stat.textContent,
   };
 }

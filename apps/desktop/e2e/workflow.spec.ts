@@ -52,14 +52,15 @@ function historyState(page: Awaited<ReturnType<typeof editorPage>>) {
   });
 }
 
-test('历史:截图入历史,删除进废纸篓,拼接后作为新条目回到历史', async ({ app }) => {
-  await captureTimes(app, 2);
+test('历史:截图入历史,删除后从历史消失,拼接结果作为新条目回到历史', async ({ app }) => {
+  // e2e 的数据目录每次从空开始:要 3 张才够"删 1 张、再选 2 张拼接"
+  await captureTimes(app, 3);
   await hook(app, 'openHistory');
   const history = await app.waitForEvent('window');
   await history.waitForSelector('.card');
   expect(await history.locator('.card').count()).toBeGreaterThanOrEqual(2);
 
-  // 悬停卡片 → 动作条 → 删除(移进废纸篓,文件从历史目录消失)
+  // 悬停卡片 → 动作条 → 删除(正式环境进废纸篓;测试环境直接删,不把测试截图丢进用户的废纸篓)
   const before = await historyState(history);
   const sourcePath = await sourceOf(history.locator('.card').first());
   const firstCard = history.locator('.card').first();
@@ -88,8 +89,14 @@ test('历史:截图入历史,删除进废纸篓,拼接后作为新条目回到�
   const singleWidth = (await canvasSize(editor)).w;
   const mergeCount = async () =>
     Number(
-      (await history.locator('#filters button:has-text("合并") .n').first().textContent().catch(() => null)) ??
-        '0',
+      // "合并"筛选项要等第一条合并记录出现才有:找不到就当 0,别干等 locator 默认的 30s
+      (
+        await history
+          .locator('#filters button:has-text("合并") .n')
+          .first()
+          .textContent({ timeout: 1000 })
+          .catch(() => null)
+      ) ?? '0',
     );
   const mergesBefore = await mergeCount();
   await history.click('#merge-x');
@@ -181,10 +188,10 @@ test('贴图:悬停工具条缩放 / 透明度 / 右键菜单 / Esc 关闭', asy
 
   // 右键菜单(原生菜单测试环境不弹出,验证结构)
   await pin.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' });
-  const labels = await hook(app, 'pinMenuLabels');
-  expect(labels).toEqual(
-    expect.arrayContaining(['复制', '另存为…', '透明度 ▸ 50%', '缩放 ▸ 实际大小', '关闭贴图']),
-  );
+  // 菜单在主进程里异步构建,右键一落就读可能读到上一次的
+  await expect
+    .poll(() => hook(app, 'pinMenuLabels'), { timeout: 5000 })
+    .toEqual(expect.arrayContaining(['复制', '另存为…', '透明度 ▸ 50%', '缩放 ▸ 实际大小', '关闭贴图']));
 
   // Esc 关闭 → 只剩编辑器(窗口随 keydown 同步销毁,keyup 通道断开属预期)
   await pin.keyboard.press('Escape').catch(() => {});

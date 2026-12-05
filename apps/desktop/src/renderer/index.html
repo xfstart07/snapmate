@@ -26,6 +26,21 @@
     <div id="toolbar" class="glass" hidden></div>
     <div id="toolOptions" class="glass" hidden></div>
     <div id="bgPanel" class="glass" hidden></div>
+    <div id="ocrPanel" class="glass" hidden>
+      <div class="head">
+        <span class="title">识别文字</span>
+        <span id="ocrStat" class="stat"></span>
+        <button id="ocr-close" class="tb" type="button" aria-label="关闭" data-tip="关闭  Esc"></button>
+      </div>
+      <div id="ocrBusy" class="note"><i class="spin"></i><span>正在识别…</span></div>
+      <div id="ocrEmpty" class="note">这张图里没有识别到文字</div>
+      <div id="ocrError" class="note"></div>
+      <textarea id="ocrText" readonly spellcheck="false" aria-label="识别出的文字"></textarea>
+      <div class="row">
+        <span class="hint">选中一段可单独复制</span>
+        <button id="ocr-copy" class="act" type="button" data-tip="复制全部文字"></button>
+      </div>
+    </div>
     <div id="actions" hidden></div>
     <div id="cropBar" hidden></div>
     <div id="toast" class="toast" role="status"></div>

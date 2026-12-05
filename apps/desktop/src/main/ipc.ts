@@ -6,16 +6,20 @@ import type {
   CaptureResult,
   CaptureSource,
   HistoryEntry,
+  HistoryHit,
   RecordingResult,
 } from '@snapmate/shared';
 import { captureDir } from './capture';
 import { copyFileToClipboard, saveCapture, saveFileAs, writeClipboardPng } from './export';
 import type { HistoryStore } from './history';
+import type { OcrService } from './ocr';
 import type { PinManager } from './pin';
+import { matchesAll, parseQuery, snippetOf } from './textSearch';
 
 export interface IpcDeps {
   history: HistoryStore;
   pins: PinManager;
+  ocr: OcrService;
   showInEditor: (path: string) => void;
   stopRecording: () => Promise<RecordingResult>;
 }
@@ -23,8 +27,27 @@ export interface IpcDeps {
 /** e2e 观察 Quick Access:原生拖拽落点无法在测试里模拟,验证"确实把哪个文件交给了系统拖拽" */
 const drags: string[] = [];
 
+/**
+ * 按图内文字搜历史,多个词用空格隔开 = 都要出现;命中条目带命中处的摘要。
+ * 比较前两边都归一(大小写、全角半角、空白不计),见 @snapmate/shared 的 foldSearchText。
+ * 只命中已索引的条目;还没索引的顺手排进后台队列,结果随 ocr:indexed 推送补上。
+ * 启动只预热最近 50 张,更老的靠这里按需补。
+ */
+export function searchHistory(history: HistoryStore, ocr: OcrService, q: string): HistoryHit[] {
+  const tokens = parseQuery(q);
+  const entries = history.listWithThumbs();
+  if (tokens.length === 0) return entries;
+  const hits: HistoryHit[] = [];
+  for (const entry of entries) {
+    const text = ocr.cachedText(entry.id);
+    if (text === null) ocr.enqueue(entry.id, entry.path);
+    else if (matchesAll(text, tokens)) hits.push({ ...entry, snippet: snippetOf(text, tokens) });
+  }
+  return hits;
+}
+
 export function registerIpc(deps: IpcDeps): void {
-  const { history, pins, showInEditor, stopRecording } = deps;
+  const { history, pins, ocr, showInEditor, stopRecording } = deps;
 
   ipcMain.handle('app:info', (): AppInfo => ({
     name: app.getName(),
@@ -51,6 +74,7 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle('history:delete', (_e, id: string): Promise<void> => {
     return typeof id === 'string' ? history.delete(id) : Promise.resolve();
   });
+  ipcMain.handle('history:clear', (): Promise<number> => history.clear());
 
   ipcMain.handle('editor:open', (_e, path: string) => {
     if (typeof path === 'string' && path) showInEditor(path);
@@ -60,8 +84,10 @@ export function registerIpc(deps: IpcDeps): void {
     if (typeof path === 'string' && path) await pins.pin(path);
   });
 
-  ipcMain.handle('file:stage', async (_e, png: Uint8Array): Promise<string> => {
-    const target = join(await captureDir(), 'staged.png');
+  // Quick Access 暂存与 OCR 输入各用各的文件:边识别边改图时不会互相覆盖
+  ipcMain.handle('file:stage', async (_e, png: Uint8Array, name?: string): Promise<string> => {
+    const safe = typeof name === 'string' && /^[a-z-]{1,24}$/.test(name) ? name : 'staged';
+    const target = join(await captureDir(), `${safe}.png`);
     await writeFile(target, png);
     return target;
   });
@@ -96,6 +122,20 @@ export function registerIpc(deps: IpcDeps): void {
   });
 
   ipcMain.handle('recording:stop', (): Promise<RecordingResult> => stopRecording());
+
+  ipcMain.handle('ocr:recognize', (_e, path: string): Promise<string> => {
+    return typeof path === 'string' && path ? ocr.recognize(path) : Promise.resolve('');
+  });
+
+  ipcMain.handle('ocr:pending', (): number => ocr.pendingCount());
+  ipcMain.handle('history:search', (_e, q: string): HistoryEntry[] =>
+    typeof q === 'string' ? searchHistory(history, ocr, q) : [],
+  );
+
+  ipcMain.handle('import:history', (_e, path: string): HistoryEntry | null => {
+    if (typeof path !== 'string' || !path) return null;
+    return history.import(path); // 进历史即排队索引(onAdded)
+  });
 
   // Quick Access:从发起窗口把文件拖到任意 app
   ipcMain.handle('drag:start', (event, path: string) => {
