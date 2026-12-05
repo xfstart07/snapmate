@@ -25,6 +25,7 @@ export interface IpcDeps {
   ocr: OcrService;
   settings: SettingsStore;
   showInEditor: (path: string) => void;
+  openHistory: () => void;
   stopRecording: () => Promise<RecordingResult>;
 }
 
@@ -67,7 +68,7 @@ export function searchHistory(history: HistoryStore, ocr: OcrService, q: string)
 }
 
 export function registerIpc(deps: IpcDeps): void {
-  const { history, pins, ocr, settings, showInEditor, stopRecording } = deps;
+  const { history, pins, ocr, settings, showInEditor, openHistory, stopRecording } = deps;
 
   ipcMain.handle('app:info', (): AppInfo => ({
     name: app.getName(),
@@ -90,6 +91,7 @@ export function registerIpc(deps: IpcDeps): void {
     return saveFileAs(BrowserWindow.fromWebContents(event.sender), tmp);
   });
 
+  ipcMain.on('history:open', () => openHistory());
   ipcMain.handle('history:list', (): HistoryEntry[] => history.listWithThumbs());
   ipcMain.handle('history:delete', (_e, id: string): Promise<void> => {
     return typeof id === 'string' ? history.delete(id) : Promise.resolve();

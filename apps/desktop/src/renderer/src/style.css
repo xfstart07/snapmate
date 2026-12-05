@@ -34,6 +34,16 @@
   font-size: 14px;
   color: var(--text);
 }
+/* 空状态的历史入口比截图提示低一级:可发现,但不和主操作抢注意力 */
+#empty .empty-action {
+  margin-top: 4px;
+  height: 30px;
+  font-size: 12px;
+  color: var(--dim);
+}
+#empty .empty-action:hover {
+  color: var(--text);
+}
 
 /* ---------- 舞台与画布 ---------- */
 #stage {

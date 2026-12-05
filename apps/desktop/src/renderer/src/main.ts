@@ -178,6 +178,10 @@ function buildToolbar(): void {
   ocrBtn.setAttribute('aria-label', '提取图中的文字');
   ocrBtn.appendChild(spin());
   el.toolbar.appendChild(ocrBtn);
+  el.toolbar.appendChild(sep());
+  const historyBtn = actionButton('history', '历史记录 ⌃⌘H', () => snap.openHistory(), 'tb-history');
+  historyBtn.setAttribute('aria-label', '历史记录');
+  el.toolbar.appendChild(historyBtn);
 
   buildToolOptions();
   buildBgPanel();
@@ -878,6 +882,10 @@ document.addEventListener('keydown', (e) => {
 
 /* ---------- 入口 ---------- */
 buildToolbar();
+// 空状态也要能直接进历史:托盘菜单是隐藏入口,窗口里至少留一个可见的
+const emptyHistory = actButton('history', '历史记录', () => snap.openHistory(), 'open-history', '打开历史记录 ⌃⌘H');
+emptyHistory.classList.add('empty-action');
+el.empty.appendChild(emptyHistory);
 snap.onImage((path) => void loadIntoEditor(path));
 
 if (isTest) {

@@ -50,6 +50,8 @@ export interface SnapmateBridge {
   exportSaveAs(png: Uint8Array): Promise<string | null>;
   /** 暂存渲染结果为临时文件;name 区分用途(默认 Quick Access 拖出,ocr 给识别读),同名反复覆盖 */
   stageFile(png: Uint8Array, name?: string): Promise<string>;
+  /** 打开历史记录窗口;已开着就聚焦并刷新 */
+  openHistory(): void;
   /** 历史记录(最新的在前) */
   historyList(): Promise<HistoryEntry[]>;
   /** 删除历史记录(移进废纸篓,可找回) */

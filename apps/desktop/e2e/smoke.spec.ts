@@ -17,6 +17,20 @@ test('应用启动并显示编辑器外壳', async ({ app }) => {
   expect(info.platform).toBe(process.platform);
 });
 
+test('空状态的「历史记录」按钮能打开历史窗口', async ({ app }) => {
+  const win = await editorPage(app);
+  // 全局热键和按钮走同一个入口:注册失败时按钮还在,但"随时唤出"的承诺就断了
+  expect(
+    await app.evaluate(({ globalShortcut }) => globalShortcut.isRegistered('Command+Control+H')),
+  ).toBe(true);
+
+  await win.click('#open-history');
+
+  const history = await pageWithUrl(app, '/renderer/history/index.html');
+  await expect(history).toHaveTitle('历史记录');
+  expect(await history.evaluate(() => document.visibilityState)).toBe('visible');
+});
+
 test('启动后 Dock 图标可见(HUD 预热窗口不能把应用变成 accessory)', async ({ app }) => {
   test.skip(process.platform !== 'darwin', 'app.dock 只在 macOS 上有');
   await editorPage(app);

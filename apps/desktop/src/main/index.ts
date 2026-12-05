@@ -660,6 +660,7 @@ app.whenReady().then(() => {
     windowCapture: () => void runWindowCapture(),
     scrollCapture: runScrollCapture,
     regionRecording: () => void runRegionRecording(),
+    openHistory,
   });
   registerIpc({
     history,
@@ -667,6 +668,7 @@ app.whenReady().then(() => {
     ocr,
     settings,
     showInEditor,
+    openHistory,
     stopRecording,
   });
 

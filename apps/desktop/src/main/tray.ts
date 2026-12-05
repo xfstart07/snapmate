@@ -38,7 +38,7 @@ export function createTray(h: TrayHandlers): Tray {
       { label: '打开上次录屏', click: h.openLastRecording },
       { type: 'separator' },
       { label: '打开编辑器', click: h.openEditor },
-      { label: '历史记录', click: h.openHistory },
+      { label: '历史记录 ⌃⌘H', click: h.openHistory },
       { label: '贴图最近截图', click: h.pinLastCapture },
       { label: '设置…', click: h.openSettings },
       { type: 'separator' },
