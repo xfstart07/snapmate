@@ -111,3 +111,24 @@ test('设置:main 侧改值,已打开的窗口选中态跟着变', async ({ app 
   await hook(app, 'setSettings', { historyDays: 90 });
   await expect(win.locator('.seg button[aria-checked="true"]')).toHaveText('90 天');
 });
+
+/** 历史页在测试模式下暴露的状态快照(renderer/history/src/main.ts 末尾) */
+function historyStat(page: Page): Promise<string> {
+  return page.evaluate(
+    () => (window as unknown as { __snapmateHistory: { stat(): string } }).__snapmateHistory.stat(),
+  );
+}
+
+test('设置:历史页底部的保留期文案跟着设置变', async ({ app }) => {
+  await editorPage(app);
+  const appeared = app.waitForEvent('window');
+  await hook(app, 'openHistory');
+  const win = await appeared;
+  await win.waitForSelector('#status');
+
+  await expect.poll(() => historyStat(win)).toContain('保留 30 天');
+  await hook(app, 'setSettings', { historyDays: 7 });
+  await expect.poll(() => historyStat(win)).toContain('保留 7 天');
+  await hook(app, 'setSettings', { historyDays: 0 });
+  await expect.poll(() => historyStat(win)).toContain('永久保留');
+});

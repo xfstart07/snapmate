@@ -190,11 +190,15 @@ clearAll.addEventListener('click', () => {
   })();
 });
 
+/** 保留期只由 main 的设置说了算:这里跟着最新值改文案,不在本地推断 */
+let retainDays = 30;
+
 function renderStat(q: string): void {
   const indexing = pendingOcr > 0 ? ` · 正在识别 ${pendingOcr} 张截图里的文字` : '';
+  const retain = retainDays === 0 ? '永久保留' : `保留 ${retainDays} 天后自动清理`;
   stat.textContent = q
     ? `找到 ${entries.length} 张含「${q}」${indexing}`
-    : `共 ${entries.length} 张 · 保留 30 天后自动清理${indexing}`;
+    : `共 ${entries.length} 张 · ${retain}${indexing}`;
 }
 
 function hitOf(entry: HistoryEntry): string {
@@ -578,6 +582,19 @@ document.querySelector('.searchBox .glyph')!.innerHTML = iconSvg('search');
 searchClear.innerHTML = iconSvg('close');
 dropZone.querySelector('.glyph')!.innerHTML = iconSvg('importTo');
 snap.onImage(() => void refresh());
+snap.onSettingsChanged((s) => {
+  retainDays = s.historyDays;
+  renderStat(query());
+});
+void snap
+  .getSettings()
+  .then((s) => {
+    retainDays = s.historyDays;
+    renderStat(query());
+  })
+  .catch(() => {
+    // 读不到设置就按默认文案显示,历史本身不受影响
+  });
 void refresh();
 
 if (snap.testMode) {
