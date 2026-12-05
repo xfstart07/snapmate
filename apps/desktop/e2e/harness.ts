@@ -1,6 +1,7 @@
 import { expect, test as base, type ElectronApplication, type Page } from '@playwright/test';
 import { _electron as electron } from 'playwright';
 import path from 'node:path';
+import type { PostedEvent } from '../src/main/shieldProtocol';
 
 /**
  * e2e 公共夹具:真实 Electron 产物 + 主进程测试钩子。
@@ -44,6 +45,18 @@ export interface TestHook {
   clearHistory(): Promise<number>;
   /** 删除一条历史(走与历史页删除按钮相同的链路) */
   historyDelete(id: string): Promise<void>;
+  /** 最近一次选区 overlay 是否真的盖上了指针挡板 */
+  shieldCovered(): boolean;
+  /** 把行当助手输出喂进挡板的解析分发路径,返回接受的帧数 */
+  shieldInject(lines: string[]): number;
+  /** 经挡板助手投递真实 CGEvent(需要辅助功能信任),返回助手应答 */
+  shieldPost(events: PostedEvent[]): Promise<{ ok: boolean; error?: string }>;
+  /** 助手是否被辅助功能信任;null = 助手不可用 */
+  shieldAxTrusted(): Promise<boolean | null>;
+  /** 窗口服务器层面的前台应用(lsappinfo front) */
+  frontApp(): Promise<{ pid: number | null; name: string | null }>;
+  /** 让出前台且不聚焦任何窗口(app.hide 后 app.show) */
+  resignActive(): Promise<void>;
 }
 
 export interface EditorDoc {

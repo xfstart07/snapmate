@@ -1,8 +1,10 @@
 import { app, BrowserWindow } from 'electron';
+import { execFile } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { APP_NAME, type RecordingResult } from '@snapmate/shared';
 import { captureDir, captureTo } from './capture';
 import { copyFileToClipboard, saveFileAs } from './export';
@@ -19,6 +21,7 @@ import { PinManager } from './pin';
 import { RecorderService } from './recorder';
 import { registerShortcuts, unregisterShortcuts } from './shortcuts';
 import { Shield } from './shield';
+import type { PostedEvent } from './shieldProtocol';
 import { createTray } from './tray';
 import { WindowCaptureManager } from './windowCapture';
 
@@ -77,6 +80,34 @@ function recordMainError(label: string, err: unknown): void {
 }
 process.on('uncaughtException', (err) => recordMainError('主进程未捕获异常', err));
 process.on('unhandledRejection', (reason) => recordMainError('主进程未处理的 Promise 拒绝', reason));
+
+const execFileAsync = promisify(execFile);
+
+/**
+ * 真正的前台应用。app.isActive() 在 panel 窗口为 key 时也报 true,不能用来判断
+ * "谁在前台";lsappinfo 给出的是窗口服务器层面的结论(e2e 焦点用例靠它断言)。
+ */
+async function frontApplication(): Promise<{ pid: number | null; name: string | null }> {
+  if (process.platform !== 'darwin') return { pid: null, name: null };
+  try {
+    const { stdout: front } = await execFileAsync('/usr/bin/lsappinfo', ['front']);
+    const asn = front.trim();
+    if (!asn) return { pid: null, name: null };
+    const [name, pid] = await Promise.all([
+      execFileAsync('/usr/bin/lsappinfo', ['info', '-only', 'name', asn]),
+      execFileAsync('/usr/bin/lsappinfo', ['info', '-only', 'pid', asn]),
+    ]);
+    const nameMatch = /^\s*(?:"([^"]+)"|([^\s]+))/.exec(name.stdout);
+    const pidMatch = /\bpid = (\d+)/.exec(pid.stdout);
+    return {
+      pid: pidMatch ? Number(pidMatch[1]) : null,
+      // 名字带空格时 lsappinfo 会给引号,优先取引号内的完整名字
+      name: nameMatch ? (nameMatch[1] ?? nameMatch[2]) : null,
+    };
+  } catch {
+    return { pid: null, name: null };
+  }
+}
 
 function createEditorWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -315,6 +346,26 @@ app.whenReady().then(() => {
       },
       clearHistory: () => history.clear(),
       historyDelete: (id: string) => history.delete(id),
+      shieldCovered: () => shield?.covered ?? false,
+      shieldInject: (lines: string[]) => {
+        let accepted = 0;
+        for (const line of lines) accepted += shield?.ingestLine(line) ?? 0;
+        return accepted;
+      },
+      shieldPost: (events: PostedEvent[]) =>
+        shield ? shield.post(events) : Promise.resolve({ ok: false, error: 'unavailable' }),
+      shieldAxTrusted: () => (shield ? shield.axTrusted() : Promise.resolve(null)),
+      frontApp: () => frontApplication(),
+      resignActive: async () => {
+        // hide 让出前台;show 只把窗口放回来而不聚焦。hide 到前台切换完成有几十毫秒
+        // 延迟(实测约 60ms),等窗口服务器真的换了前台再 show,返回时"已让出"才成立
+        app.hide();
+        for (let i = 0; i < 40; i += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 25));
+          if ((await frontApplication()).pid !== process.pid) break;
+        }
+        app.show();
+      },
     };
   }
 });
