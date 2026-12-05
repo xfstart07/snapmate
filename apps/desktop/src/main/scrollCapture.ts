@@ -286,7 +286,7 @@ export class ScrollController {
       try {
         bounds = await this.deps.boundsOf(target.id);
       } catch (err) {
-        await this.fail('无法读取窗口位置', err, target);
+        if (!this.stale(token)) await this.fail('无法读取窗口位置', err, target);
         return;
       }
       if (this.stale(token)) return;
@@ -299,7 +299,7 @@ export class ScrollController {
       try {
         frame = await this.deps.capture(target);
       } catch (err) {
-        await this.fail('截屏失败', err, target);
+        if (!this.stale(token)) await this.fail('截屏失败', err, target);
         return;
       }
       if (this.stale(token)) return;
@@ -354,7 +354,7 @@ export class ScrollController {
         ];
         posted = (await this.deps.shield?.post(events)) ?? { ok: true };
       } catch (err) {
-        await this.fail('滚动命令发送失败', err, target);
+        if (!this.stale(token)) await this.fail('滚动命令发送失败', err, target);
         return;
       }
       if (this.stale(token)) return;
@@ -422,7 +422,10 @@ export class ScrollController {
         message,
       });
     } catch (showErr) {
+      // 连错误提示都显示不出来就没有可关闭的面板了;停在 error 会把所有截图入口锁死
       this.deps.log?.(`滚动截图错误提示显示失败: ${messageOf(showErr)}`);
+      await this.toIdle();
+      return;
     }
     await this.releaseShield();
   }

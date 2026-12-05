@@ -60,6 +60,9 @@ function setActions(list: HTMLElement[]): void {
 }
 
 function render(state: ScrollViewState): void {
+  // 窗口跨会话复用:上一次收起时加的 out 类必须在这里清掉,否则第二次会话
+  // 整条控制条透明,挡板却还在吃点击
+  root.classList.remove('out');
   root.dataset['state'] = state.kind;
   spinner.hidden = state.kind !== 'stitching';
   switch (state.kind) {

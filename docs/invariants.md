@@ -102,6 +102,7 @@
 - 重叠取「分数最低」的候选,而不是第一个达标的:周期内容(等宽行/交替底色)在错位候选上也能凑出低平均差,先到先得会选中假重叠(真机实测 640px 步长只追加 28px)。
 - 匹配忽略顶部 15%(粘性表头)与右缘 5%(滚动条滑块每帧都在动,且与内容无关)。
 - 画布高度单调不减;`appended ∈ [0, frame.height - minO]`;触顶(30000px)后 `appended = 0`;原样重投同一帧 `appended = 0`。
-- 滚动截图是模态流程:控制条不入镜(窗口内容保护)、不抢前台(非激活 panel + 挡板),离开待命/错误态必须交还全局 Esc 与挡板。
-- **强制点**:`stitch.ts` 的 `overlapScore/stitchAppend`;`scrollCapture.ts` 的 `ScrollController`;`scrollPanelWindow.ts` 的 `setContentProtection(true)`;`index.ts` 各截图入口的 `scrollCapture.active` 守卫。
-- **证明**:`stitch.test.ts`(周期行内容回归 + 属性测试、滚动条移动、触顶/幂等)、`scrollCapture.test.ts`(17 条状态机)、`e2e/scroll.spec.ts`(独立目标应用 + 真实 CGEvent,OCR 行号 0→119 单调无重复;滚轮符号翻转会让用例变红)。
+- 滚动截图是模态流程:控制条窗口开启内容保护(NSWindowSharingNone),截屏不会包含它;控制条不抢前台(非激活 panel + 挡板);离开待命/错误态必须交还全局 Esc 与挡板;picker 被系统关闭按钮关掉时 pick 必须落定为取消,否则守卫会锁死所有截图入口。
+- 控制条窗口跨会话复用,每次 show 必须清掉上一次收起的淡出状态。
+- **强制点**:`stitch.ts` 的 `overlapScore/stitchAppend`;`scrollCapture.ts` 的 `ScrollController`;`scrollPanelWindow.ts` 的 `setContentProtection(true)`;`renderer/scroll/src/main.ts` 的 `render()` 清 `out` 类;`windowCapture.ts` picker 的 `closed` 落定;`index.ts` 各截图入口的 `scrollCapture.active` 守卫。
+- **证明**:`stitch.test.ts`(周期行内容回归 + 属性测试、滚动条移动、触顶/幂等/扩容快照)、`scrollCapture.test.ts`(17 条状态机)、`e2e/scroll.spec.ts`(独立目标应用 + 真实 CGEvent;OCR 行号 0→119 单调不减、首尾正确;二次会话控制条 opacity=1;picker 原生关闭后入口恢复;滚轮符号翻转会让用例变红)。内容保护本身由 `setContentProtection` 语义保证,不靠 e2e。

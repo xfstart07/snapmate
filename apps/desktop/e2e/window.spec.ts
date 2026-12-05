@@ -3,6 +3,7 @@ import {
   canvasSize,
   editorPage,
   hook,
+  pageWithUrl,
   skipWithoutScreenAccess,
   useEditorDelivery,
   waitForEditorDoc,
@@ -13,7 +14,7 @@ async function openPicker(app: Awaited<typeof app>) {
   await useEditorDelivery(app);
   await skipWithoutScreenAccess(app);
   await hook(app, 'runWindowCapture');
-  const picker = await app.waitForEvent('window');
+  const picker = await pageWithUrl(app, '/renderer/picker/');
   return { editor, picker };
 }
 

@@ -194,7 +194,8 @@ export class WindowCaptureManager {
       selfPid: number;
     };
     return parsed.windows
-      .filter((w) => w.pid !== parsed.selfPid)
+      // winlist 报的 selfPid 是助手自己的 pid;SnapMate 的窗口要按 Electron 主进程过滤
+      .filter((w) => w.pid !== parsed.selfPid && w.pid !== process.pid)
       .map((w) => ({
         id: w.id,
         title: w.title,
@@ -240,7 +241,11 @@ export class WindowCaptureManager {
       },
     });
     win.on('closed', () => {
-      if (this.picker === win) this.picker = undefined;
+      if (this.picker !== win) return;
+      this.picker = undefined;
+      // 用户用窗口的关闭按钮退出:等待中的 pick 必须落定为取消,
+      // 否则 active 永远为 true,之后所有截图入口都会被守卫挡掉
+      this.settle(null);
     });
     this.picker = win;
     await win.loadFile(join(__dirname, '../renderer/picker/index.html'), {

@@ -4,6 +4,7 @@ import {
   editorPage,
   expect,
   hook,
+  pageWithUrl,
   skipWithoutScreenAccess,
   test,
   useEditorDelivery,
@@ -94,17 +95,6 @@ async function clickInBar(
   expect(posted.ok).toBe(true);
 }
 
-/** 按 URL 找新窗口:启动时的 HUD 预热窗口可能先到,不能拿"下一个窗口"当 picker */
-async function pageWithUrl(app: ElectronApplication, part: string): Promise<Page> {
-  await expect
-    .poll(async () => (await app.windows()).some((win) => win.url().includes(part)), {
-      timeout: 15000,
-      intervalMs: 100,
-    })
-    .toBe(true);
-  return (await app.windows()).find((win) => win.url().includes(part))!;
-}
-
 /** 托盘同款入口 → picker 里选中目标窗口 → 待命 */
 async function armOnTarget(app: ElectronApplication): Promise<void> {
   await hook(app, 'runScrollCapture');
@@ -179,9 +169,58 @@ test('滚动截图:选窗 → 真实滚轮滚到底 → 自动拼接进历史与
     // 收尾:挡板撤掉、控制条淡出后隐藏
     await expect.poll(() => hook(app, 'shieldCovered'), { timeout: 5000 }).toBe(false);
     await expect.poll(() => barVisible(app), { timeout: 5000 }).toBe(false);
+
+    // 第二次会话复用同一个窗口:控制条必须重新可见(曾因 out 类残留整条透明,
+    // 挡板却还在吃点击,所有截图入口被锁死)
+    await armOnTarget(app);
+    const again = await barPage(app);
+    await expect
+      .poll(() => again.evaluate(() => getComputedStyle(document.querySelector('#bar')!).opacity), {
+        timeout: 5000,
+        intervalMs: 100,
+      })
+      .toBe('1');
+    await clickInBar(app, again, '[data-action="cancel"]');
+    await expect
+      .poll(() => hook(app, 'scrollState'), { timeout: 10000, intervalMs: 100 })
+      .toMatchObject({ kind: 'idle' });
   } finally {
     await target.close();
   }
+});
+
+test('滚动截图:picker 被窗口关闭按钮关掉 → 回到 idle,截图入口恢复', async ({ app }) => {
+  await editorPage(app);
+  await useEditorDelivery(app);
+  await skipWithoutScreenAccess(app);
+
+  async function closePicker(): Promise<void> {
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()
+        .find((win) => win.webContents.getURL().includes('/renderer/picker/'))
+        ?.close();
+    });
+    await expect
+      .poll(
+        async () => (await app.windows()).some((win) => win.url().includes('/renderer/picker/')),
+        { timeout: 5000, intervalMs: 100 },
+      )
+      .toBe(false);
+  }
+
+  await hook(app, 'runScrollCapture');
+  const picker = await pageWithUrl(app, '/renderer/picker/');
+  await picker.waitForSelector('.card');
+  await closePicker();
+
+  // pick 落定为取消,守卫解除;窗口截图能重新打开 picker
+  await expect
+    .poll(() => hook(app, 'scrollState'), { timeout: 10000, intervalMs: 100 })
+    .toMatchObject({ kind: 'idle' });
+  await hook(app, 'runWindowCapture');
+  const second = await pageWithUrl(app, '/renderer/picker/');
+  await second.waitForSelector('.card');
+  await closePicker();
 });
 
 test('滚动截图:运行中点停止 → 保留已拼部分,不滚到底', async ({ app }) => {
@@ -248,6 +287,21 @@ test('滚动截图:待命时取消 → 不写历史、目标不滚动、现场�
 
     await expect.poll(() => hook(app, 'shieldCovered'), { timeout: 5000 }).toBe(false);
     await expect.poll(() => barVisible(app), { timeout: 5000 }).toBe(false);
+
+    // 第二次会话复用同一个窗口:控制条必须重新可见(曾因 out 类残留整条透明,
+    // 挡板却还在吃点击,所有截图入口被锁死)
+    await armOnTarget(app);
+    const again = await barPage(app);
+    await expect
+      .poll(() => again.evaluate(() => getComputedStyle(document.querySelector('#bar')!).opacity), {
+        timeout: 5000,
+        intervalMs: 100,
+      })
+      .toBe('1');
+    await clickInBar(app, again, '[data-action="cancel"]');
+    await expect
+      .poll(() => hook(app, 'scrollState'), { timeout: 10000, intervalMs: 100 })
+      .toMatchObject({ kind: 'idle' });
   } finally {
     await target.close();
   }

@@ -25,6 +25,7 @@ export interface StitchOptions {
 }
 
 export interface StitchState {
+  /** 可见画布视图,长度 = width × height × 4;底层缓冲可能更大(几何扩容的余量) */
   data: Uint8Array;
   width: number;
   height: number;
@@ -142,8 +143,17 @@ export function stitchAppend(
   if (bestO === 0) return { state, appended: 0 };
   const appended = Math.min(frame.height - bestO, room);
   if (appended <= 0) return { state, appended: 0 }; // 完全重叠:没有新内容
-  const data = new Uint8Array((state.height + appended) * rowBytes);
-  data.set(state.data);
+  const needed = (state.height + appended) * rowBytes;
+  const offset = state.data.byteOffset;
+  let buffer = state.data.buffer;
+  // 几何扩容:长页拼到接近上限时,每帧复制整幅画布是 O(n²)(4K 宽 30000 行约 345MB/次)。
+  // 每次只多留一倍余量,追加只写新行;旧 state 的可见字节不受影响(写入都在旧长度之后)
+  if (buffer.byteLength < offset + needed) {
+    const grown = new ArrayBuffer(Math.max(offset + needed, buffer.byteLength * 2));
+    new Uint8Array(grown, offset, state.data.byteLength).set(state.data);
+    buffer = grown;
+  }
+  const data = new Uint8Array(buffer, offset, needed);
   data.set(
     frame.data.subarray(bestO * rowBytes, (bestO + appended) * rowBytes),
     state.height * rowBytes,

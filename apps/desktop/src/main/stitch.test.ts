@@ -156,6 +156,24 @@ describe('stitchAppend 合成滚动', () => {
     expect(bytesEqual(state.data, doc)).toBe(true);
   });
 
+  it('几何扩容不改变已有快照的可见字节', () => {
+    const width = 48;
+    const frameH = 60;
+    const step = 20;
+    const doc = makeDoc(frameH + 3 * step, width);
+    let state = stitchInit(sliceDoc(doc, width, 0, frameH));
+    const snapshots: Array<{ view: Uint8Array; height: number }> = [];
+    for (let k = 1; k <= 3; k++) {
+      snapshots.push({ view: state.data, height: state.height });
+      state = stitchAppend(state, sliceDoc(doc, width, k * step, frameH)).state;
+    }
+    // 追加只写旧长度之后,旧视图的内容必须原样可读(不能变成扩容时的别名受害者)
+    for (const snap of snapshots) {
+      expect(bytesEqual(snap.view, doc.subarray(0, snap.height * width * 4))).toBe(true);
+    }
+    expect(bytesEqual(state.data, doc.subarray(0, (frameH + 3 * step) * width * 4))).toBe(true);
+  });
+
   it('同一帧重复追加:appended 0,高度不变', () => {
     const width = 64;
     const frameH = 80;

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { access, readFile, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, test, type ElectronApplication, type Page } from './harness';
+import { expect, pageWithUrl, test, type ElectronApplication, type Page } from './harness';
 import { editorPage, hook } from './harness';
 
 /** 测试环境的数据目录(与 src/main/index.ts 的 SNAPMATE_TEST 分支一致) */
@@ -38,20 +38,6 @@ async function pngFixture(editor: Page, dir: string): Promise<string> {
   const file = join(dir, 'settings-fixture.png');
   writeFileSync(file, Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64'));
   return file;
-}
-
-/**
- * 按 URL 找新窗口。不用 app.waitForEvent('window'):应用启动时 HUD 预热窗口
- * 可能晚到一步,先到的事件会把 HUD 当成目标窗口,机器负载高时必现。
- */
-async function pageWithUrl(app: ElectronApplication, part: string): Promise<Page> {
-  await expect
-    .poll(async () => (await app.windows()).some((win) => win.url().includes(part)), {
-      timeout: 15000,
-      intervalMs: 100,
-    })
-    .toBe(true);
-  return (await app.windows()).find((win) => win.url().includes(part))!;
 }
 
 /** 打开设置窗口并等页面就绪(先等编辑器窗口:main 的测试钩子在 whenReady 里才注册) */

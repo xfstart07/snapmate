@@ -174,6 +174,24 @@ export const test = base.extend<{ app: ElectronApplication }>({
   },
 });
 
+/**
+ * 按 URL 找窗口。不要用 app.waitForEvent('window'):启动时的 HUD 预热窗口
+ * 可能晚到一步,先到的事件会把 HUD 当成目标窗口,机器负载高时必现。
+ */
+export async function pageWithUrl(
+  app: ElectronApplication,
+  part: string,
+  timeout = 15000,
+): Promise<Page> {
+  await expect
+    .poll(async () => (await app.windows()).some((win) => win.url().includes(part)), {
+      timeout,
+      intervalMs: 100,
+    })
+    .toBe(true);
+  return (await app.windows()).find((win) => win.url().includes(part))!;
+}
+
 /** 调用主进程测试钩子(可带参数) */
 export function hook<K extends keyof TestHook>(
   app: ElectronApplication,

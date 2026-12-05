@@ -3,6 +3,7 @@ import {
   canvasSize,
   editorPage,
   hook,
+  pageWithUrl,
   skipWithoutScreenAccess,
   useEditorDelivery,
   waitForEditorDoc,
@@ -25,7 +26,7 @@ async function startRegionOverlay(
   app: ElectronApplication,
 ): Promise<{ overlay: Page; tag: string }> {
   await hook(app, 'runRegionCapture');
-  const overlay = await app.waitForEvent('window');
+  const overlay = await pageWithUrl(app, '/renderer/overlay/');
   await overlay.waitForSelector('#bg');
   const tag = new URL(overlay.url()).searchParams.get('displayId') ?? '';
   expect(tag).not.toBe('');
@@ -167,7 +168,7 @@ test('窗口截图:选择器里没有挡板窗口', async ({ app }) => {
   await expect.poll(() => hook(app, 'shieldCovered'), { timeout: 5000 }).toBe(false);
 
   await hook(app, 'runWindowCapture');
-  const picker = await app.waitForEvent('window');
+  const picker = await pageWithUrl(app, '/renderer/picker/');
   await picker.waitForSelector('.card');
   const cards = await picker.locator('.card').allTextContents();
   expect(cards.length).toBeGreaterThan(0);
