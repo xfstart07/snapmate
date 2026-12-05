@@ -1,4 +1,5 @@
-import { desktopCapturer, dialog, systemPreferences } from 'electron';
+import { app, desktopCapturer, dialog, systemPreferences } from 'electron';
+import { APP_NAME } from '@snapmate/shared';
 
 /**
  * 屏幕录制权限(macOS TCC):
@@ -33,12 +34,13 @@ export function screenAccessProbe(): boolean {
 
 /** 权限缺失时给出可操作的指引对话框(非测试环境) */
 export async function warnNoScreenAccess(): Promise<void> {
+  // 「屏幕录制」列表里登记的是应用本体:开发期跑的是 Electron.app,打包后才是 SnapMate
+  const listedAs = app.isPackaged ? APP_NAME : 'Electron';
   await dialog.showMessageBox({
     type: 'warning',
-    title: 'SnapMate 需要屏幕录制权限',
-    message: 'SnapMate 需要屏幕录制权限才能截屏',
-    detail:
-      '请在 系统设置 → 隐私与安全性 → 屏幕录制 中勾选本应用(开发期为 Electron),然后重试。',
+    title: `${APP_NAME} 需要屏幕录制权限`,
+    message: `${APP_NAME} 需要屏幕录制权限才能截屏`,
+    detail: `请在 系统设置 → 隐私与安全性 → 屏幕录制 中勾选 ${listedAs},然后重试。`,
     buttons: ['好'],
     noLink: true,
   });

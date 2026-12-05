@@ -3,28 +3,29 @@
   "version": "0.1.0",
   "private": true,
   "description": "SnapMate Electron 桌面应用",
+  "author": "xfstart07",
   "main": "out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
+    "dist": "node ../../scripts/build-native.mjs && electron-vite build && electron-builder --publish never",
     "native:build": "node ../../scripts/build-native.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
-    "e2e": "node ../../scripts/build-native.mjs && electron-vite build && playwright test"
+    "e2e": "node ../../scripts/build-native.mjs && electron-vite build && playwright test",
+    "e2e:packaged": "node ../../scripts/build-native.mjs && electron-vite build && electron-builder --mac dir --publish never && SNAPMATE_E2E_EXECUTABLE=\"$PWD/dist/mac-arm64/SnapMate.app/Contents/MacOS/SnapMate\" playwright test"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
+    "@snapmate/annotator": "workspace:*",
+    "@snapmate/shared": "workspace:*",
     "@types/node": "^26.6.11",
     "electron": "^45.6.1",
     "electron-vite": "^6.0.0",
     "fast-check": "^4.11.0",
+    "gifenc": "^1.0.3",
     "playwright": "^1.65.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
-  },
-  "dependencies": {
-    "@snapmate/annotator": "workspace:*",
-    "@snapmate/shared": "workspace:*",
-    "gifenc": "^1.0.3"
   }
 }

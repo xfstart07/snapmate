@@ -43,12 +43,26 @@ SnapMate 复刻 CleanShot X 的核心体验:一键截屏 → 即时标注 → �
 | 历史全文搜索(截图后台自动建文字索引;多词、大小写、全角半角、空白不计;命中处摘要 + 高亮) | M5(超出项) | ✅ |
 | 分享(ShareTarget 插件:S3/R2 兼容、自建端点) | M5 | ⬜ |
 | 设置面板(截图后:速览 HUD / 直接进编辑器;历史保留期即时生效)| M5 | ✅ |
-| 权限引导 / 自动更新 / 打包公证 | M5 | ⬜ |
+| 权限引导 / 打包分发(DMG)| M5 | ✅ |
+| 自动更新 / 公证 | M5 | ⬜(没有开发者证书,当前为 ad-hoc 签名)|
 | URL scheme API | M6(超出项) | ⬜ |
 | annotator npm 包发布 | M6(超出项) | ⬜ |
 | 可回编辑文件格式 + 查看器 | M6(超出项) | ⬜ |
 
-✅ = 实现 + 真机 e2e 通过。当前 e2e:`pnpm e2e` 共 47 条。
+✅ = 实现 + 真机 e2e 通过。e2e:`pnpm e2e` 47 条(开发版),`pnpm e2e:packaged` 49 条(打包版,额外验证原生助手随包分发与依赖归类)。
+
+## 下载和安装(macOS Apple Silicon)
+
+从 [GitHub Releases](../../releases/latest) 下载 `SnapMate-0.1.0-arm64.dmg`,打开后把 SnapMate 拖进「应用程序」即可。
+
+最新版是 **ad-hoc 签名,未经 Apple 公证**。首次打开可能提示「无法打开,因为苹果无法检查它是否包含恶意软件」:
+
+1. 在「访达 → 应用程序」里找到 SnapMate,按住 Control 点击图标 → 选「打开」→ 在弹窗里再点「打开」;或
+2. 在「系统设置 → 隐私与安全性 → 安全性」里找到 SnapMate 的提示,点「仍要打开」。
+
+系统要求 macOS 15 或更新版本。首次截屏会弹出「屏幕录制」授权,在「系统设置 → 隐私与安全性 → 屏幕录制」里勾选 SnapMate 并重启应用;滚动截图与贴图的自动滚动还需要「辅助功能」权限。升级 ad-hoc 签名版本后系统可能要求重新授权。
+
+从源码打包:`pnpm dist`,产物在 `apps/desktop/dist/`。`pnpm make:icons` 会重新生成图标 PNG/ICNS(需要 Xcode 命令行工具)。
 
 滚动截图的边界:自动滚动需要辅助功能权限(滚轮事件由挡板助手投递);目标窗口要完整可见,被其他窗口遮挡的部分会如实截进画面;单次上限 60 帧 / 30000px 高;控制条待命或显示错误期间 Esc 被全局接管,用于取消本次截图。
 
@@ -99,6 +113,8 @@ pnpm test     # 全部单元测试
 pnpm build:native  # 编译原生助手(窗口枚举 / 录屏 / OCR;首次运行与改动 tools/ 后需要)
 pnpm e2e      # 编译原生助手 + 构建 + 本地 e2e(Playwright 驱动真实 Electron)
 pnpm build    # 全量构建
+pnpm dist     # 打 DMG(macOS arm64;产物在 apps/desktop/dist/)
+pnpm e2e:packaged  # 构建 + 打包 + 在打包产物上跑全套 e2e
 pnpm make:icons  # 改了 apps/desktop/resources/*.svg 后重新生成 app 图标与菜单栏图标
 ```
 

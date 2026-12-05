@@ -18,6 +18,7 @@ import { HUD_THUMB_MAX, HudManager } from './hud';
 import { createHudSurface } from './hudWindow';
 import { OcrService } from './ocr';
 import { dragLog, registerIpc, searchHistory } from './ipc';
+import { installAppMenu } from './menu';
 import { OverlayManager } from './overlay';
 import {
   requestScreenAccess,
@@ -26,6 +27,7 @@ import {
 } from './permissions';
 import { PinManager } from './pin';
 import { RecorderService } from './recorder';
+import { resourcePath } from './resourcePath';
 import { ScrollController, type ScrollTarget } from './scrollCapture';
 import { createScrollSurface } from './scrollPanelWindow';
 import { SettingsStore } from './settings';
@@ -48,7 +50,7 @@ let quitting = false;
 const shield =
   process.platform === 'darwin'
     ? new Shield({
-        binary: join(__dirname, '../../native/shield'),
+        binary: resourcePath('native', 'shield'),
         log: (message) => console.error(`[snapmate] ${message}`),
       })
     : undefined;
@@ -620,8 +622,9 @@ function runScrollCapture(): void {
 app.setName(APP_NAME);
 
 app.whenReady().then(() => {
-  // 开发期 Dock 里是 Electron 默认图标,换成 SnapMate 自己的
-  if (process.platform === 'darwin') {
+  installAppMenu({ openSettings: () => void openSettingsWindow() });
+  // 开发期 Dock 里是 Electron 默认图标,换成 SnapMate 自己的;打包后图标来自 .app 里的 icns
+  if (process.platform === 'darwin' && !app.isPackaged) {
     const dockIcon = nativeImage.createFromPath(join(__dirname, '../../resources/icon.png'));
     if (!dockIcon.isEmpty()) app.dock?.setIcon(dockIcon);
   }

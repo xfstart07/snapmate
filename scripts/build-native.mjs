@@ -6,10 +6,14 @@ import { mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import builderConfig from '../apps/desktop/electron-builder.cjs';
 
 const exec = promisify(execFile);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = join(root, 'apps/desktop/native');
+// 必须显式指定部署目标:不带 -target 时产物把"编译机的系统版本"记成最低版本,
+// 装到更老的系统上助手直接起不来。下限与安装包的 minimumSystemVersion 是同一个值
+const target = `${process.arch}-apple-macosx${builderConfig.mac.minimumSystemVersion}`;
 
 try {
   await exec('xcrun', ['-f', 'swiftc']);
@@ -25,6 +29,13 @@ for (const [name, src] of [
   ['ocr', 'tools/ocr/main.swift'],
   ['shield', 'tools/shield/main.swift'],
 ]) {
-  await exec('swiftc', ['-O', '-o', join(outDir, name), join(root, src)]);
-  console.log(`[native] ${name} 编译完成 → apps/desktop/native/${name}`);
+  await exec('swiftc', [
+    '-O',
+    '-target',
+    target,
+    '-o',
+    join(outDir, name),
+    join(root, src),
+  ]);
+  console.log(`[native] ${name} 编译完成 → apps/desktop/native/${name}(${target})`);
 }

@@ -6,3 +6,8 @@ packages:
 onlyBuiltDependencies:
   - electron
 
+# electron-builder 带进来的 Windows 打包工具,postinstall 会去下载 Squirrel 相关文件;
+# 本项目只打 macOS,明确拒绝,免得每次 install 都报"有未决的构建脚本"
+allowBuilds:
+  electron-winstaller: false
+

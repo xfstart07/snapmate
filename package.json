@@ -10,12 +10,15 @@
     "test": "pnpm -r test",
     "e2e": "pnpm --filter snapmate-desktop e2e",
     "build:native": "node scripts/build-native.mjs",
-    "make:icons": "pnpm --filter snapmate-desktop exec electron ../../scripts/make-icons.mjs"
+    "make:icons": "pnpm --filter snapmate-desktop exec electron ../../scripts/make-icons.mjs",
+    "dist": "pnpm --filter snapmate-desktop dist",
+    "e2e:packaged": "pnpm --filter snapmate-desktop e2e:packaged"
   },
   "engines": {
     "node": ">=22"
   },
   "devDependencies": {
+    "electron-builder": "^26.18.0",
     "typescript": "^7.0.2"
   }
 }

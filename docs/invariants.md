@@ -115,3 +115,12 @@
 - 需要浮在全屏之上的窗口只走 `floatOverFullscreen(win)`:带未公开的 `skipTransformProcessType`,只设 `CanJoinAllSpaces | FullScreenAuxiliary` 集合行为,不动激活策略。
 - **强制点**:`apps/desktop/src/main/fullscreenWindow.ts`;单测直接读源码,helper 之外出现 `visibleOnFullScreen` 即红。
 - **证明**:`fullscreenWindow.test.ts`。真机(macOS 26):全屏 Finder 上触发 ⇧⌘A,选区与 HUD 均可见,`lsappinfo` 报 `Foreground`,Dock 列表含本应用。
+
+## 15. 打到 .app 里的资源必须有真实的磁盘路径
+
+- 可执行文件不能从 asar 里启动:四个 Swift 助手和菜单栏模板图走 `extraResources`,落在 `Contents/Resources/` 下;其它构建产物走 asar。
+- 开发期同样几份文件在 `apps/desktop/{native,resources}/`。两边只由 `resourcePath()` 一处换算,调用方不得自己拼 `__dirname/../../native/...`。
+- 原生助手的 `-target` 与安装包 `LSMinimumSystemVersion` 都从 electron-builder.cjs 的 `minimumSystemVersion` 读:助手按编译机的系统版本编出来时,低版本系统会直接拒绝启动。
+- 运行时依赖必须为空:electron-vite 已经把 `gifenc` / `@snapmate/*` 打进 `out/`,若写回 `dependencies`,electron-builder 会把它们的源码与测试原样塞进 asar。
+- **强制点**:`apps/desktop/src/main/resourcePath.ts`、`scripts/build-native.mjs`、`apps/desktop/electron-builder.cjs`、`apps/desktop/package.json`。
+- **证明**:`resourcePath.test.ts`(含源码守卫,突变验证过)、`e2e/packaged.spec.ts`(检查助手存在/可执行/minos、package.json 无 dependencies;`pnpm e2e:packaged` 49 条全绿)。真机:从 `open -a` 启动打包 .app,`lsappinfo` 报 `Foreground`,Dock tile 存在,AX 读到的菜单为 `SnapMate / 文件 / 编辑 / 窗口`。

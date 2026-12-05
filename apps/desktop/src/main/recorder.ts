@@ -4,9 +4,10 @@ import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { RecordingResult, Rect } from '@snapmate/shared';
 import { floatOverFullscreen } from './fullscreenWindow';
+import { resourcePath } from './resourcePath';
 
 /** 原生录制助手(Swift + ScreenCaptureKit,由 scripts/build-native.mjs 编译) */
-const HELPER = join(__dirname, '../../native/screenrec');
+const HELPER = resourcePath('native', 'screenrec');
 
 /**
  * 录屏服务:区域 → ScreenCaptureKit 直接写 MP4(H.264,含系统音频与点击高亮)。

@@ -1,5 +1,6 @@
 import { expect, test as base, type ElectronApplication, type Page } from '@playwright/test';
 import { _electron as electron } from 'playwright';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { CaptureSource, HudAction, ScrollAction, Settings } from '@snapmate/shared';
 import type { HudState } from '../src/main/hud';
@@ -135,8 +136,15 @@ export { expect };
 
 export const test = base.extend<{ app: ElectronApplication }>({
   app: async ({}, use, testInfo) => {
+    // 设了 SNAPMATE_E2E_EXECUTABLE(pnpm e2e:packaged)就跑在打包产物 dist/mac-arm64/SnapMate.app 上:
+    // 原生助手与图标从 .app 的 Resources/ 里取,走的是用户实际拿到的那套布局
+    const packaged = process.env['SNAPMATE_E2E_EXECUTABLE'];
+    if (packaged && !existsSync(packaged)) {
+      throw new Error(`SNAPMATE_E2E_EXECUTABLE 指向的文件不存在: ${packaged}(先跑 pnpm dist)`);
+    }
     const app = await electron.launch({
-      args: [path.join(__dirname, '../out/main/index.js')],
+      executablePath: packaged || undefined,
+      args: packaged ? [] : [path.join(__dirname, '../out/main/index.js')],
       env: { ...process.env, SNAPMATE_TEST: '1' },
       stdout: 'pipe',
       stderr: 'pipe',
@@ -145,6 +153,11 @@ export const test = base.extend<{ app: ElectronApplication }>({
     for (const stream of [app.process().stdout, app.process().stderr]) {
       stream?.on('data', (chunk: Buffer) => process.stdout.write(`[app] ${chunk}`));
     }
+    // 声称跑在打包产物上就必须真的是:否则路径配错时整套用例会悄悄落回开发版
+    expect(
+      await app.evaluate(({ app }) => app.isPackaged),
+      'app.isPackaged 与 SNAPMATE_E2E_EXECUTABLE 不一致',
+    ).toBe(Boolean(packaged));
     await use(app);
 
     let mainErrors: string[] = [];

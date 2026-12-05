@@ -1,5 +1,5 @@
 import { app, Menu, nativeImage, Tray } from 'electron';
-import { join } from 'node:path';
+import { resourcePath } from './resourcePath';
 import { APP_NAME } from '@snapmate/shared';
 
 export interface TrayHandlers {
@@ -21,7 +21,7 @@ export interface TrayHandlers {
  * 资源缺失时退回文字占位,保证托盘仍然可见可点。
  */
 export function createTray(h: TrayHandlers): Tray {
-  const icon = nativeImage.createFromPath(join(__dirname, '../../resources/trayTemplate.png'));
+  const icon = nativeImage.createFromPath(resourcePath('resources', 'trayTemplate.png'));
   icon.setTemplateImage(true);
   const tray = new Tray(icon);
   if (icon.isEmpty() && process.platform === 'darwin') tray.setTitle('◎');

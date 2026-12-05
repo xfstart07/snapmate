@@ -1,9 +1,10 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { resourcePath } from './resourcePath';
 
 /** 原生 OCR 助手(Apple Vision,由 scripts/build-native.mjs 编译) */
-const HELPER = join(__dirname, '../../native/ocr');
+const HELPER = resourcePath('native', 'ocr');
 /** 助手卡死时必须有尽头:HUD 的 busy 态会等这个 Promise */
 const RECOGNIZE_TIMEOUT_MS = 20_000;
 

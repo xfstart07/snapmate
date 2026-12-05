@@ -11,9 +11,10 @@ import type {
   WindowEntry,
 } from '@snapmate/shared';
 import { captureDisplaysTo, captureDir } from './capture';
+import { resourcePath } from './resourcePath';
 
 const exec = promisify(execFile);
-const WINLIST_BIN = join(__dirname, '../../native/winlist');
+const WINLIST_BIN = resourcePath('native', 'winlist');
 
 interface WinlistRaw {
   id: number;
