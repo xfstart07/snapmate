@@ -2,6 +2,7 @@ import { BrowserWindow, ipcMain, Menu, nativeImage, screen } from 'electron';
 import type { MenuItemConstructorOptions } from 'electron';
 import { join } from 'node:path';
 import type { PinState } from '@snapmate/shared';
+import { floatOverFullscreen } from './fullscreenWindow';
 
 const MIN_ZOOM = 0.15;
 const MAX_ZOOM = 4;
@@ -110,7 +111,7 @@ export class PinManager {
       Math.max(work.y, work.y + work.height - height - 28 - step),
     );
     win.setAlwaysOnTop(true, 'screen-saver');
-    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    floatOverFullscreen(win);
 
     const key = win.webContents.id; // closed 时再读 webContents 会抛 "Object has been destroyed"
     this.pins.set(key, entry);

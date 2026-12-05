@@ -229,9 +229,25 @@ export async function skipWithoutScreenAccess(app: ElectronApplication): Promise
   );
 }
 
-/** 编辑器窗口(主窗口) */
+/**
+ * 编辑器窗口(主窗口)。启动时还会建 HUD 预热窗口,而 Playwright 发现各窗口的先后
+ * 不稳定:不能假设"第一个窗口就是编辑器",也不能让这个旧窗口晚一步才冒出来,
+ * 被后面的 waitForEvent('window') 当成新开的窗口。所以按 URL 取,并等启动窗口
+ * 全部被发现后再放行。
+ */
 export async function editorPage(app: ElectronApplication): Promise<Page> {
-  const editor = await app.firstWindow();
+  const editor = await pageWithUrl(app, '/renderer/index.html');
+  await expect
+    .poll(
+      async () => {
+        const inMain = await app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows().length,
+        );
+        return (await app.windows()).length >= inMain;
+      },
+      { timeout: 15000, intervalMs: 100 },
+    )
+    .toBe(true);
   await expect(editor).toHaveTitle('SnapMate');
   return editor;
 }

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -173,6 +174,32 @@ test('点 HUD 复制:剪贴板是与截图同尺寸的 PNG,随后自动收起', 
   await expect.poll(() => hook(app, 'hudVisible'), { timeout: 8000 }).toBe(false);
 });
 
+test('HUD 显示时 ⌘C 直接复制、Esc 收起', async ({ app }) => {
+  await editorPage(app);
+  await skipWithoutScreenAccess(app);
+  await startRegion(app);
+  await waitForHud(app);
+  const payload = (await hook(app, 'hudPayload'))!;
+  await app.evaluate(({ clipboard }) => clipboard.clear());
+
+  // 系统级按键要靠 osascript,需要辅助功能权限:没有就显式跳过,不静默。
+  // 先起 HUD 再发键,这样发出去的每一下都是用例要验证的动作,没有多余的按键落到别的应用
+  try {
+    execFileSync('osascript', [
+      '-e',
+      'tell application "System Events" to keystroke "c" using command down',
+    ]);
+  } catch {
+    test.skip(true, 'osascript 没有辅助功能权限,无法投递系统级 ⌘C,已跳过');
+  }
+  await expectClipboardPng(app);
+  expect(await clipboardPngSize(app)).toEqual(pngSize(readFileSync(payload.path)));
+  await expect.poll(() => hook(app, 'hudState')).toBe('feedback');
+
+  execFileSync('osascript', ['-e', 'tell application "System Events" to key code 53']);
+  await expect.poll(() => hook(app, 'hudVisible'), { timeout: 5000 }).toBe(false);
+});
+
 test('缩略图拖出:挡板原生会话把本次截图路径交给系统', async ({ app }) => {
   await editorPage(app);
   await skipWithoutScreenAccess(app);
@@ -186,9 +213,9 @@ test('缩略图拖出:挡板原生会话把本次截图路径交给系统', asyn
 
   const payload = (await hook(app, 'hudPayload'))!;
   const origin = await hudOrigin(app);
-  // 缩略图在窗口里的位置 = 窗口 inset 10 + 面板 padding 10
-  const x = Math.round(origin.x + 20 + payload.width / 2);
-  const y = Math.round(origin.y + 20 + payload.height / 2);
+  // 缩略图在窗口里的位置 = 窗口 inset 12 + 面板 padding 12
+  const x = Math.round(origin.x + 24 + payload.width / 2);
+  const y = Math.round(origin.y + 24 + payload.height / 2);
   const posted = await hook(app, 'shieldPost', [
     { type: 'move', x, y },
     { type: 'down', x, y },

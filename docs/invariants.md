@@ -22,8 +22,9 @@
 - `hidden` 时不会残留 tick/feedback 定时器;时间再走不产生任何动作。
 - `hidden` 状态不接受动作;`busy` 状态允许关闭(逃生门)。
 - 只有 `shown` 状态暂停/恢复倒计时;拖拽期间暂停,拖拽结束收起。
-- **强制点**:`apps/desktop/src/main/hud.ts`(唯一状态 owner,不 import electron);`renderer/hud` 只画状态。
-- **证明**:`hud.properties.test.ts`(随机操作序列 + 虚拟时钟)、`hud.test.ts`、`e2e/hud.spec.ts`。
+- HUD 窗口不可聚焦,收不到键盘:`⌘C` / `⌘S` / `Esc` 由**临时全局快捷键**承接,只在 HUD 展示期间注册,收起或销毁即注销——常驻会吞掉其他应用的复制与保存。
+- **强制点**:`apps/desktop/src/main/hud.ts`(唯一状态 owner,不 import electron);`renderer/hud` 只画状态;快捷键的绑定时机在 `hud.ts` 的 `shortcuts.bind/unbind`。
+- **证明**:`hud.properties.test.ts`(随机操作序列 + 虚拟时钟)、`hud.test.ts`(含「展示期间绑定 ⌘C/⌘S/Esc,收起后注销」)、`e2e/hud.spec.ts`(含「HUD 显示时 ⌘C 直接复制、Esc 收起」)。
 
 ## 3. 设置是不可信输入的汇聚点
 
@@ -106,3 +107,11 @@
 - 控制条窗口跨会话复用,每次 show 必须清掉上一次收起的淡出状态。
 - **强制点**:`stitch.ts` 的 `overlapScore/stitchAppend`;`scrollCapture.ts` 的 `ScrollController`;`scrollPanelWindow.ts` 的 `setContentProtection(true)`;`renderer/scroll/src/main.ts` 的 `render()` 清 `out` 类;`windowCapture.ts` picker 的 `closed` 落定;`index.ts` 各截图入口的 `scrollCapture.active` 守卫。
 - **证明**:`stitch.test.ts`(周期行内容回归 + 属性测试、滚动条移动、触顶/幂等/扩容快照)、`scrollCapture.test.ts`(17 条状态机)、`e2e/scroll.spec.ts`(独立目标应用 + 真实 CGEvent;OCR 行号 0→119 单调不减、首尾正确;二次会话控制条 opacity=1;picker 原生关闭后入口恢复;滚轮符号翻转会让用例变红)。内容保护本身由 `setContentProtection` 语义保证,不靠 e2e。
+
+## 14. 浮在全屏之上,但不交出 Dock 图标
+
+- 选区、HUD、贴图、录制控制条、滚动控制条都要浮在全屏应用之上;同时应用必须保持常规激活策略(Dock 有图标,⌘Tab 里可见)。
+- Electron 的 `win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })` 内部会 `app.dock.hide()`,把应用切成 accessory(`native_window_mac.mm` 的 `SetVisibleOnAllWorkspaces`)。HUD 预热窗口在启动时就建,所以只要有一处这样的调用,整个应用就一直没有 Dock 图标。
+- 需要浮在全屏之上的窗口只走 `floatOverFullscreen(win)`:带未公开的 `skipTransformProcessType`,只设 `CanJoinAllSpaces | FullScreenAuxiliary` 集合行为,不动激活策略。
+- **强制点**:`apps/desktop/src/main/fullscreenWindow.ts`;单测直接读源码,helper 之外出现 `visibleOnFullScreen` 即红。
+- **证明**:`fullscreenWindow.test.ts`。真机(macOS 26):全屏 Finder 上触发 ⇧⌘A,选区与 HUD 均可见,`lsappinfo` 报 `Foreground`,Dock 列表含本应用。

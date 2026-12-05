@@ -8,6 +8,12 @@
     />
     <title>SnapMate Overlay</title>
     <style>
+      :root {
+        --accent: #4d9fff;
+        --text: #eceef4;
+        --dim: #989eab;
+        --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+      }
       html,
       body {
         margin: 0;
@@ -24,29 +30,213 @@
         -webkit-user-drag: none;
         pointer-events: none;
       }
+
+      /* 待命暗幕:一进入截图模式就让用户看到"屏幕被按住了" */
+      #dim {
+        position: fixed;
+        inset: 0;
+        background: rgba(8, 9, 13, 0.42);
+        pointer-events: none;
+        animation: dim-in 140ms ease-out both;
+      }
+      body.dragging #dim {
+        display: none;
+      }
+      @keyframes dim-in {
+        from {
+          opacity: 0;
+        }
+      }
+
+      /* 十字辅助线:鼠标一动就出现,拖选开始后让位给选区边框 */
+      #guides {
+        position: fixed;
+        inset: 0;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 90ms ease-out;
+      }
+      #guides.on {
+        opacity: 1;
+      }
+      body.dragging #guides {
+        opacity: 0;
+      }
+      #guides i {
+        position: absolute;
+        background: rgba(255, 255, 255, 0.3);
+        box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.22);
+        will-change: transform;
+      }
+      #guides .gv {
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 1px;
+      }
+      #guides .gh {
+        left: 0;
+        right: 0;
+        top: 0;
+        height: 1px;
+      }
+
+      /* 选区:蓝色描边 + 外侧同浓度暗幕;圆角只在视觉上收 1px,不影响裁剪坐标 */
       #sel {
         position: fixed;
         display: none;
-        border: 1px solid #4d9fff;
-        box-shadow: 0 0 0 100000px rgba(0, 0, 0, 0.35);
+        box-sizing: border-box;
+        border: 1.5px solid var(--accent);
+        border-radius: 2px;
+        box-shadow:
+          0 0 0 1px rgba(0, 0, 0, 0.5),
+          0 0 0 100000px rgba(8, 9, 13, 0.42),
+          0 0 26px rgba(77, 159, 255, 0.28);
         pointer-events: none;
       }
+
+      /* 尺寸标签:跟随光标,深色玻璃 + 等宽数字 */
       #hud {
         position: fixed;
+        left: 0;
+        top: 0;
         display: none;
-        background: rgba(16, 16, 20, 0.9);
+        align-items: center;
+        height: 27px;
+        padding: 0 10px;
+        border-radius: 7px;
+        background: rgba(17, 18, 24, 0.92);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        box-shadow:
+          0 6px 20px rgba(0, 0, 0, 0.45),
+          inset 0 1px 0 rgba(255, 255, 255, 0.06);
         color: #fff;
-        font: 12px/1.4 -apple-system, 'PingFang SC', sans-serif;
-        padding: 2px 7px;
-        border-radius: 4px;
+        font:
+          600 12px/1 -apple-system,
+          'SF Pro Text',
+          'PingFang SC',
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.01em;
         white-space: nowrap;
         pointer-events: none;
+        backdrop-filter: blur(14px) saturate(1.4);
+        -webkit-backdrop-filter: blur(14px) saturate(1.4);
+      }
+
+      /* 操作提示:顶部居中的玻璃胶囊,拖选一开始就退场 */
+      .hint {
+        position: fixed;
+        left: 50%;
+        top: 28px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: 38px;
+        padding: 0 10px 0 12px;
+        border-radius: 19px;
+        background: rgba(17, 18, 24, 0.86);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        box-shadow:
+          0 10px 30px rgba(0, 0, 0, 0.45),
+          inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        color: var(--text);
+        font:
+          13px/1 -apple-system,
+          'SF Pro Text',
+          'PingFang SC',
+          sans-serif;
+        white-space: nowrap;
+        pointer-events: none;
+        backdrop-filter: blur(18px) saturate(1.5);
+        -webkit-backdrop-filter: blur(18px) saturate(1.5);
+        transform: translateX(-50%);
+        animation: hint-in 180ms var(--ease-out) 70ms both;
+        transition:
+          opacity 100ms ease,
+          transform 100ms ease;
+      }
+      body.dragging .hint {
+        opacity: 0;
+        transform: translateX(-50%) translateY(-4px);
+        animation: none;
+      }
+      @keyframes hint-in {
+        from {
+          opacity: 0;
+          transform: translateX(-50%) translateY(-6px) scale(0.97);
+        }
+      }
+      .hint-icon {
+        display: grid;
+        place-items: center;
+        width: 26px;
+        height: 26px;
+        border-radius: 8px;
+        background: rgba(77, 159, 255, 0.16);
+        color: var(--accent);
+      }
+      .hint-icon svg {
+        width: 15px;
+        height: 15px;
+      }
+      .hint-sep {
+        width: 1px;
+        height: 14px;
+        background: rgba(255, 255, 255, 0.14);
+      }
+      .hint-esc {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding-right: 4px;
+        color: var(--dim);
+        font-size: 12px;
+      }
+      kbd {
+        padding: 2px 6px;
+        border-radius: 5px;
+        background: rgba(255, 255, 255, 0.07);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-bottom-width: 2px;
+        color: #cfd3dd;
+        font:
+          11px/1 -apple-system,
+          'SF Pro Text',
+          'PingFang SC',
+          sans-serif;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        #dim,
+        .hint {
+          animation: none;
+        }
+        #guides,
+        .hint {
+          transition: none;
+        }
       }
     </style>
   </head>
   <body>
     <img id="bg" alt="" />
+    <div id="dim"></div>
+    <div id="guides"><i class="gv"></i><i class="gh"></i></div>
     <div id="sel"></div>
+    <div id="hint" class="hint">
+      <span class="hint-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8" />
+          <path d="M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8" />
+          <path d="M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16" />
+          <path d="M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16" />
+        </svg>
+      </span>
+      <span>拖拽选择截图区域</span>
+      <span class="hint-sep"></span>
+      <span class="hint-esc"><kbd>esc</kbd> 取消</span>
+    </div>
     <div id="hud"></div>
     <script type="module" src="./src/main.ts"></script>
   </body>

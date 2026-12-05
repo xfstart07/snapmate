@@ -1,4 +1,5 @@
 import { app, Menu, nativeImage, Tray } from 'electron';
+import { join } from 'node:path';
 import { APP_NAME } from '@snapmate/shared';
 
 export interface TrayHandlers {
@@ -9,18 +10,21 @@ export interface TrayHandlers {
   regionRecording: () => void;
   stopRecording: () => void;
   openLastRecording: () => void;
+  openEditor: () => void;
   openHistory: () => void;
   pinLastCapture: () => void;
   openSettings: () => void;
 }
 
 /**
- * 菜单栏托盘。没有图标资源之前用文字占位,
- * 保证常驻应用在菜单栏可见、可点。
+ * 菜单栏托盘。模板图(黑 + alpha)由系统按明暗主题着色;
+ * 资源缺失时退回文字占位,保证托盘仍然可见可点。
  */
 export function createTray(h: TrayHandlers): Tray {
-  const tray = new Tray(nativeImage.createEmpty());
-  if (process.platform === 'darwin') tray.setTitle('◎');
+  const icon = nativeImage.createFromPath(join(__dirname, '../../resources/trayTemplate.png'));
+  icon.setTemplateImage(true);
+  const tray = new Tray(icon);
+  if (icon.isEmpty() && process.platform === 'darwin') tray.setTitle('◎');
   tray.setToolTip(APP_NAME);
   tray.setContextMenu(
     Menu.buildFromTemplate([
@@ -33,6 +37,7 @@ export function createTray(h: TrayHandlers): Tray {
       { label: '停止录制', click: h.stopRecording },
       { label: '打开上次录屏', click: h.openLastRecording },
       { type: 'separator' },
+      { label: '打开编辑器', click: h.openEditor },
       { label: '历史记录', click: h.openHistory },
       { label: '贴图最近截图', click: h.pinLastCapture },
       { label: '设置…', click: h.openSettings },

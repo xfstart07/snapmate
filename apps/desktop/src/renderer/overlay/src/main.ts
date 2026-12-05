@@ -8,6 +8,9 @@ declare global {
 
 const bridge = window.snapmateOverlay;
 const bg = document.querySelector<HTMLImageElement>('#bg')!;
+const guides = document.querySelector<HTMLDivElement>('#guides')!;
+const guideX = guides.querySelector<HTMLElement>('.gv')!;
+const guideY = guides.querySelector<HTMLElement>('.gh')!;
 const sel = document.querySelector<HTMLDivElement>('#sel')!;
 const hud = document.querySelector<HTMLDivElement>('#hud')!;
 
@@ -19,6 +22,9 @@ bg.src = encodeURI(`file://${imagePath}`);
 
 /** 纯点击(小于该尺寸)视为取消 */
 const MIN_SELECTION_PX = 4;
+/** 尺寸标签与光标/屏幕边缘的间距 */
+const BADGE_OFFSET = 18;
+const BADGE_EDGE = 10;
 
 let dragging = false;
 let start: { x: number; y: number } | null = null;
@@ -40,17 +46,27 @@ function placeSel(rect: Rect): void {
   sel.style.height = `${rect.height}px`;
 }
 
+/** 尺寸标签贴着光标走,靠近屏幕右/下边缘时翻到另一侧,永远不出屏 */
 function placeHud(rect: Rect, cursor: { x: number; y: number }): void {
-  hud.style.display = 'block';
+  hud.style.display = 'flex';
   hud.textContent = `${Math.round(rect.width)} × ${Math.round(rect.height)}`;
-  const hudW = hud.offsetWidth;
+  const w = hud.offsetWidth;
+  const h = hud.offsetHeight;
   const x =
-    cursor.x + hudW + 12 < window.innerWidth
-      ? cursor.x + 12
-      : cursor.x - hudW - 12;
-  const y = cursor.y + 14;
-  hud.style.left = `${x}px`;
-  hud.style.top = `${y}px`;
+    cursor.x + BADGE_OFFSET + w > window.innerWidth - BADGE_EDGE
+      ? cursor.x - w - BADGE_OFFSET
+      : cursor.x + BADGE_OFFSET;
+  const y =
+    cursor.y + BADGE_OFFSET + h > window.innerHeight - BADGE_EDGE
+      ? cursor.y - h - BADGE_OFFSET
+      : cursor.y + BADGE_OFFSET;
+  hud.style.transform = `translate(${Math.max(BADGE_EDGE, x)}px, ${Math.max(BADGE_EDGE, y)}px)`;
+}
+
+function moveGuides(x: number, y: number): void {
+  guides.classList.add('on');
+  guideX.style.transform = `translateX(${x}px)`;
+  guideY.style.transform = `translateY(${y}px)`;
 }
 
 function endDrag(end: { x: number; y: number }): void {
@@ -96,11 +112,16 @@ document.addEventListener('mousedown', (e) => {
   if (e.button !== 0) return;
   dragging = true;
   start = { x: e.clientX, y: e.clientY };
+  // 暗幕从整屏切到"选区外":两层浓度一致,切换时看不出跳变
+  document.body.classList.add('dragging');
   placeSel({ x: start.x, y: start.y, width: 0, height: 0 });
 });
 
 document.addEventListener('mousemove', (e) => {
-  if (!dragging || !start) return;
+  if (!dragging || !start) {
+    moveGuides(e.clientX, e.clientY);
+    return;
+  }
   const rect = normRect(start, { x: e.clientX, y: e.clientY });
   placeSel(rect);
   placeHud(rect, { x: e.clientX, y: e.clientY });
@@ -109,6 +130,10 @@ document.addEventListener('mousemove', (e) => {
 document.addEventListener('mouseup', (e) => {
   if (e.button !== 0) return;
   endDrag({ x: e.clientX, y: e.clientY });
+});
+
+document.addEventListener('mouseleave', () => {
+  if (!dragging) guides.classList.remove('on');
 });
 
 document.addEventListener('keydown', (e) => {

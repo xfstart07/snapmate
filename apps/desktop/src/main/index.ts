@@ -130,6 +130,36 @@ function workAreaOf(displayId: number): Electron.Rectangle {
   return display.workArea;
 }
 
+/**
+ * HUD 是非激活面板,键盘永远进不来。展示期间临时占用 ⌘C/⌘S/Esc,
+ * 让"截完直接 ⌘C"的肌肉记忆成立;HUD 一收起就注销,不长期霸占系统热键。
+ */
+const hudShortcuts = {
+  bound: false,
+  bind(): void {
+    if (this.bound) return;
+    this.bound = true;
+    const bindings: Array<[string, () => void]> = [
+      ['CommandOrControl+C', () => void hud.action('copy')],
+      ['CommandOrControl+S', () => void hud.action('save')],
+      ['Escape', () => void hud.hide()],
+    ];
+    for (const [accelerator, handler] of bindings) {
+      // 被别的应用占用时 register 只返回 false;不记下来,真机上只会表现为"⌘C 没反应"
+      if (!globalShortcut.register(accelerator, handler)) {
+        console.error(`[snapmate] HUD 快捷键 ${accelerator} 注册失败(已被其他应用占用)`);
+      }
+    }
+  },
+  unbind(): void {
+    if (!this.bound) return;
+    this.bound = false;
+    for (const accelerator of ['CommandOrControl+C', 'CommandOrControl+S', 'Escape']) {
+      globalShortcut.unregister(accelerator);
+    }
+  },
+};
+
 const hud = new HudManager({
   settings,
   surface: createHudSurface({
@@ -139,6 +169,7 @@ const hud = new HudManager({
   shield,
   thumbnail: hudThumbnail,
   workArea: workAreaOf,
+  shortcuts: hudShortcuts,
   actions: {
     copy: copyFileToClipboard,
     save: (path) => saveFileAs(null, path),
@@ -320,18 +351,35 @@ function createEditorWindow(): BrowserWindow {
       preload: join(__dirname, '../preload/index.js'),
     },
   });
-  win.once('ready-to-show', () => void win.show());
   win.on('closed', () => {
-    editorWindow = null;
+    if (editorWindow === win) editorWindow = null;
   });
   void win.loadFile(join(__dirname, '../renderer/index.html'));
   return win;
 }
 
+/**
+ * 打开编辑器窗口;被关掉后按需重建(启动、Dock 图标、托盘「打开编辑器」与截图投递共用)。
+ * 新建窗口要等页面就绪再 show/send,否则投递的截图会丢。
+ */
+function openEditor(imagePath?: string): void {
+  const existing = editorWindow && !editorWindow.isDestroyed() ? editorWindow : null;
+  const win = existing ?? createEditorWindow();
+  editorWindow = win;
+  const reveal = (): void => {
+    if (imagePath) win.webContents.send('capture:image', imagePath);
+    win.show();
+    win.focus();
+  };
+  if (!existing || win.webContents.isLoading()) {
+    win.webContents.once('did-finish-load', reveal);
+  } else {
+    reveal();
+  }
+}
+
 function showInEditor(path: string): void {
-  editorWindow?.webContents.send('capture:image', path);
-  editorWindow?.show();
-  editorWindow?.focus();
+  openEditor(path);
   notifyHistory(path);
 }
 
@@ -572,12 +620,19 @@ function runScrollCapture(): void {
 app.setName(APP_NAME);
 
 app.whenReady().then(() => {
+  // 开发期 Dock 里是 Electron 默认图标,换成 SnapMate 自己的
+  if (process.platform === 'darwin') {
+    const dockIcon = nativeImage.createFromPath(join(__dirname, '../../resources/icon.png'));
+    if (!dockIcon.isEmpty()) app.dock?.setIcon(dockIcon);
+  }
   history.sweep(settings.get().historyDays);
   // 保留期改完立即生效:store 是唯一出口,这里只跟着最新的天数清理
   settings.onChange(() => history.sweep(settings.get().historyDays));
   // 旧截图的 OCR 索引只补最近 50 张,更老的等搜索命中时再看需求
   for (const entry of history.list().slice(0, 50)) ocr.enqueue(entry.id, entry.path);
-  editorWindow = createEditorWindow();
+  // 启动即打开编辑器:应用有 Dock 图标,启动后什么都不出现会被当成"打不开"。
+  // 以后做登录项后台自启时,再给那条路径加"静默启动"的开关
+  openEditor();
   // HUD 模式下预建窗口:第一次截图不再等窗口创建与页面加载。
   // 不能等截图开始才建 —— 那会让 HUD 窗口抢在选区窗口之前出现
   if (settings.get().afterCapture === 'hud') void hud.prepare();
@@ -592,6 +647,7 @@ app.whenReady().then(() => {
       const last = recorder.lastRecording();
       if (last) openRecording(last);
     },
+    openEditor: () => openEditor(),
     openHistory,
     pinLastCapture,
     openSettings: () => void openSettingsWindow(),
@@ -709,4 +765,9 @@ app.on('will-quit', () => {
 app.on('window-all-closed', () => {
   // 菜单栏常驻应用:平时关窗不退出,只有显式退出(托盘退出 / e2e close)才结束
   if (quitting || process.platform !== 'darwin') app.quit();
+});
+app.on('activate', () => {
+  // 点 Dock 图标 / ⌘Tab 切回来时编辑器没开着就打开它(macOS 惯例);
+  // 已经可见时只激活应用,不去抢走设置、历史等窗口的位置
+  if (!editorWindow || editorWindow.isDestroyed() || !editorWindow.isVisible()) openEditor();
 });

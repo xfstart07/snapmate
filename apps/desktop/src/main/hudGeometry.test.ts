@@ -25,7 +25,11 @@ function block(selector: string): string {
 describe('HUD 几何:main 常量与 style.css 对齐', () => {
   it('.panel 的 inset 与窗口留白一致', () => {
     const panel = block('.panel');
-    expect(panel).toContain(`inset: ${WINDOW_SIDE_INSET}px ${WINDOW_SIDE_INSET}px ${WINDOW_BOTTOM_INSET}px`);
+    const expected =
+      WINDOW_SIDE_INSET === WINDOW_BOTTOM_INSET
+        ? `inset: ${WINDOW_SIDE_INSET}px`
+        : `inset: ${WINDOW_SIDE_INSET}px ${WINDOW_SIDE_INSET}px ${WINDOW_BOTTOM_INSET}px`;
+    expect(panel).toContain(expected);
   });
 
   it('.panel 的 padding 与 PANEL_PADDING_SIDE 一致', () => {

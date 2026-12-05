@@ -46,6 +46,8 @@ export interface HudDeps {
     settings(): void;
   };
   log?: (message: string) => void;
+  /** HUD 是非激活面板,收不到键盘;展示期间由外壳临时注册 ⌘C/⌘S/Esc */
+  shortcuts?: { bind(): void; unbind(): void };
   timers?: { setTimeout: typeof setTimeout; clearTimeout: typeof clearTimeout };
   /** 默认 8000,测试可缩短 */
   autoHideMs?: number;
@@ -57,23 +59,23 @@ export interface HudDeps {
  * 与渲染层 style.css 逐项对应的几何常量(单测读 CSS 做 parity 校验):
  * .panel inset / padding、工具条高度、面板与工具条的间距。
  */
-export const WINDOW_SIDE_INSET = 10;
-export const WINDOW_BOTTOM_INSET = 34;
+export const WINDOW_SIDE_INSET = 12;
+export const WINDOW_BOTTOM_INSET = 12;
 /** 面板内边距(单侧);窗口宽度 = 内宽 + 两侧 */
-export const PANEL_PADDING_SIDE = 10;
+export const PANEL_PADDING_SIDE = 12;
 /** 缩略图距窗口边缘 = 窗口 inset + 面板 padding */
 const THUMB_INSET = WINDOW_SIDE_INSET + PANEL_PADDING_SIDE;
 /** HUD 缩略图的上限(CSS 像素);也是面板最小内宽 */
 export const HUD_THUMB_MAX = { width: 296, height: 186 } as const;
 const MIN_PANEL_INNER_WIDTH = HUD_THUMB_MAX.width;
 const PANEL_PADDING = PANEL_PADDING_SIDE * 2;
-export const TOOLBAR_HEIGHT = 32;
-export const PANEL_GAP = 8;
+export const TOOLBAR_HEIGHT = 34;
+export const PANEL_GAP = 10;
 /** 与 style.css 的 .hud.out transition-duration 一致;等动画走完再 hide */
-export const HUD_EXIT_MS = 140;
-/** 窗口比面板高出的部分:上 inset 10 + 底部 tooltip 留白 34 */
+export const HUD_EXIT_MS = 150;
+/** 窗口比面板高出的部分:上下各留一圈投影空间 */
 const WINDOW_VERTICAL_CHROME = WINDOW_SIDE_INSET + WINDOW_BOTTOM_INSET;
-const EDGE_MARGIN = 16;
+const EDGE_MARGIN = 20;
 const TICK_MS = 100;
 const HUD_TAG = 'hud';
 
@@ -94,6 +96,7 @@ export class HudManager {
   private readonly workArea: HudDeps['workArea'];
   private readonly actions: HudDeps['actions'];
   private readonly log: (message: string) => void;
+  private readonly shortcuts?: HudDeps['shortcuts'];
   private readonly timers: NonNullable<HudDeps['timers']>;
   private readonly autoHideMs: number;
   private readonly feedbackMs: number;
@@ -123,6 +126,7 @@ export class HudManager {
     this.workArea = deps.workArea;
     this.actions = deps.actions;
     this.log = deps.log ?? (() => {});
+    this.shortcuts = deps.shortcuts;
     this.timers = deps.timers ?? { setTimeout, clearTimeout };
     this.autoHideMs = deps.autoHideMs ?? 8000;
     this.feedbackMs = deps.feedbackMs ?? 1600;
@@ -227,6 +231,8 @@ export class HudManager {
     this.state = { kind: 'shown', path };
     this.push();
     this.scheduleTick();
+    // 展示期间才占用系统热键:⌘C 复制、⌘S 保存、Esc 关闭
+    this.shortcuts?.bind();
 
     let covered = false;
     try {
@@ -319,6 +325,7 @@ export class HudManager {
   async hide(): Promise<void> {
     if (this.hidePromise) return this.hidePromise;
     this.showSeq += 1;
+    this.shortcuts?.unbind();
     this.clearTick();
     this.clearFeedback();
     this.state = { kind: 'hidden' };
@@ -349,6 +356,7 @@ export class HudManager {
   /** 退出时同步清理:不等动画,也不让定时器在进程收尾时再触发动作 */
   dispose(): void {
     this.showSeq += 1;
+    this.shortcuts?.unbind();
     this.clearTick();
     this.clearFeedback();
     this.offInput?.();

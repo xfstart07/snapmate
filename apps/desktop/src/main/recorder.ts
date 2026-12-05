@@ -3,6 +3,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { RecordingResult, Rect } from '@snapmate/shared';
+import { floatOverFullscreen } from './fullscreenWindow';
 
 /** 原生录制助手(Swift + ScreenCaptureKit,由 scripts/build-native.mjs 编译) */
 const HELPER = join(__dirname, '../../native/screenrec');
@@ -144,7 +145,7 @@ export class RecorderService {
       },
     });
     win.setAlwaysOnTop(true, 'screen-saver');
-    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    floatOverFullscreen(win);
     console.error('[snapmate] 打开录制控制条');
     const query = new URLSearchParams({
       started: String(Date.now()),

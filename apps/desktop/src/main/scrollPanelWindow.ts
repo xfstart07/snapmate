@@ -1,6 +1,7 @@
 import { BrowserWindow, ipcMain, type MouseInputEvent } from 'electron';
 import { join } from 'node:path';
 import type { Rect, ScrollAction, ScrollViewState } from '@snapmate/shared';
+import { floatOverFullscreen } from './fullscreenWindow';
 import type { Shield } from './shield';
 import { SCROLL_EXIT_MS, type ScrollSurface } from './scrollCapture';
 
@@ -67,7 +68,7 @@ export function createScrollSurface(
     });
     win = created;
     created.setAlwaysOnTop(true, 'screen-saver');
-    created.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    floatOverFullscreen(created);
     created.setHiddenInMissionControl(true);
     // 控制条悬在目标窗口上;每帧 screencapture 会把它拍进去。NSWindowSharingNone
     // 让它对所有截屏隐身,目标窗口的内容照常透出来,不用每帧藏了又显。

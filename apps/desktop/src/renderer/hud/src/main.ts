@@ -71,23 +71,15 @@ const sep = (): HTMLSpanElement => {
   return el;
 };
 
-const copyButton = button('copy', 'copy', '复制', '复制', 'wrap');
-// 倒计时环挂在复制按钮上:38×38,比按钮大一圈,绝对定位在 -3,-3
-const ring = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-ring.setAttribute('class', 'ring');
-ring.setAttribute('viewBox', '0 0 38 38');
-ring.innerHTML = '<circle class="t" cx="19" cy="19" r="16"/><circle class="p" cx="19" cy="19" r="16"/>';
-copyButton.prepend(ring);
-const progressRing = ring.querySelector<SVGCircleElement>('.p')!;
-
-const saveButton = button('save', 'save', '保存', '保存…');
+const copyButton = button('copy', 'copy', '复制', '复制 ⌘C', 'primary');
+const saveButton = button('save', 'save', '保存', '保存 ⌘S');
 const pinButton = button('pin', 'pin', '贴到屏幕', '贴到屏幕');
 const editButton = button('pencil', 'edit', '编辑', '编辑');
 const ocrButton = button('ocr', 'ocr', '提取文字', '提取文字');
 // 拖出由挡板的原生拖拽会话完成,按钮只是提示可以拖缩略图
 const dragHint = button('drag', null, '拖到其他应用', '拖到其他应用');
 const settingsButton = button('gear', 'settings', '设置', '设置…', 'quiet');
-const closeButton = button('close', 'dismiss', '关闭', '关闭', 'quiet');
+const closeButton = button('close', 'dismiss', '关闭', '关闭 Esc', 'quiet');
 
 bar.append(
   copyButton,
@@ -104,6 +96,11 @@ bar.append(
 );
 
 panel.append(thumb, bar);
+const progress = document.createElement('div');
+progress.className = 'progress';
+const progressFill = document.createElement('i');
+progress.append(progressFill);
+panel.append(progress);
 root.append(panel);
 
 const actionButtons = [copyButton, saveButton, pinButton, editButton, ocrButton, settingsButton, closeButton];
@@ -118,10 +115,25 @@ bar.addEventListener('click', (event) => {
 // 点击缩略图 = 编辑;按住拖动由挡板拦下,不会走到 click
 thumb.addEventListener('click', () => bridge.action('edit'));
 
-/* ---------- 状态 ---------- */
+// 第一个 tooltip 完整出现过之后,相邻按钮的提示不再等 300ms。
+// 不能一 hover 就置位,否则第一个提示自己的延迟也被吃掉。
+let warmTimer: number | null = null;
+bar.addEventListener('mouseover', (event) => {
+  if (bar.dataset['warm'] || warmTimer !== null) return;
+  if (!(event.target as Element).closest('[data-tip]')) return;
+  warmTimer = window.setTimeout(() => {
+    warmTimer = null;
+    bar.dataset['warm'] = '1';
+  }, 450);
+});
+bar.addEventListener('mouseout', (event) => {
+  if (warmTimer === null) return;
+  if (bar.contains(event.relatedTarget as Node | null)) return;
+  window.clearTimeout(warmTimer);
+  warmTimer = null;
+});
 
-const CIRCUMFERENCE = 2 * Math.PI * 16;
-progressRing.style.strokeDasharray = String(CIRCUMFERENCE);
+/* ---------- 状态 ---------- */
 
 const BUSY_TEXT: Partial<Record<HudAction, string>> = {
   copy: '正在复制…',
@@ -145,8 +157,8 @@ function renderState(state: HudViewState): void {
     root.dataset['state'] = 'shown';
     // 每次 show 的第一帧状态就是总时长;保存取消回退时不能把总时长改小
     if (totalMs === null) totalMs = state.remainingMs;
-    const progress = totalMs > 0 ? Math.max(0, Math.min(1, state.remainingMs / totalMs)) : 0;
-    progressRing.style.strokeDashoffset = String(CIRCUMFERENCE * (1 - progress));
+    const left = totalMs > 0 ? Math.max(0, Math.min(1, state.remainingMs / totalMs)) : 0;
+    progressFill.style.transform = `scaleX(${left})`;
     setBusy(null);
     return;
   }
@@ -197,7 +209,7 @@ bridge.onShow((payload) => {
   thumb.style.height = `${payload.height}px`;
   totalMs = null;
   root.dataset['state'] = 'shown';
-  progressRing.style.strokeDashoffset = '0';
+  progressFill.style.transform = 'scaleX(1)';
   setBusy(null);
   // 先回到起点再触发过渡,重复展示时也能看到进场
   root.classList.remove('in', 'out');

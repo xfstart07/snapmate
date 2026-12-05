@@ -1,6 +1,7 @@
 import { BrowserWindow, ipcMain, type MouseInputEvent } from 'electron';
 import { join } from 'node:path';
 import type { HudAction, HudPayload, HudViewState, Rect } from '@snapmate/shared';
+import { floatOverFullscreen } from './fullscreenWindow';
 import { HUD_EXIT_MS, type HudSurface } from './hud';
 import type { Shield } from './shield';
 
@@ -58,8 +59,8 @@ export function createHudSurface(
   function ensureWindow(): BrowserWindow {
     if (win && !win.isDestroyed()) return win;
     const created = new BrowserWindow({
-      width: 336,
-      height: 290,
+      width: 344,
+      height: 278,
       show: false,
       frame: false,
       transparent: true,
@@ -84,7 +85,7 @@ export function createHudSurface(
     });
     win = created;
     created.setAlwaysOnTop(true, 'screen-saver');
-    created.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    floatOverFullscreen(created);
     created.setHiddenInMissionControl(true);
     created.on('closed', () => {
       if (win === created) {

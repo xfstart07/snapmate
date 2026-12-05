@@ -2,6 +2,7 @@ import { BrowserWindow, ipcMain, screen, type MouseInputEvent } from 'electron';
 import { join } from 'node:path';
 import type { OverlayConfirmPayload, Rect } from '@snapmate/shared';
 import { captureDisplaysTo, captureDir } from './capture';
+import { floatOverFullscreen } from './fullscreenWindow';
 import type { Shield } from './shield';
 
 export type OverlayOutcome =
@@ -127,7 +128,7 @@ export class OverlayManager {
           },
         });
         win.setAlwaysOnTop(true, 'screen-saver');
-        win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+        floatOverFullscreen(win);
         win.on('closed', () => {
           this.windowsByTag.delete(String(display.id));
           if (this.windows.includes(win)) {

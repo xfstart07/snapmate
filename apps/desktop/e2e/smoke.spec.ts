@@ -1,9 +1,10 @@
-import { expect, test } from './harness';
+import { editorPage, expect, hook, pageWithUrl, test } from './harness';
 
 test('应用启动并显示编辑器外壳', async ({ app }) => {
-  const win = await app.firstWindow();
+  const win = await editorPage(app);
 
-  await expect(win).toHaveTitle('SnapMate');
+  // 有 Dock 图标的应用启动后必须真的出现窗口,否则会被当成"打不开"
+  expect(await win.evaluate(() => document.visibilityState)).toBe('visible');
   await expect(win.locator('#empty .keys')).toContainText('截取');
 
   const info = await win.evaluate(() =>
@@ -14,4 +15,29 @@ test('应用启动并显示编辑器外壳', async ({ app }) => {
     ).snapmate.getInfo(),
   );
   expect(info.platform).toBe(process.platform);
+});
+
+test('启动后 Dock 图标可见(HUD 预热窗口不能把应用变成 accessory)', async ({ app }) => {
+  test.skip(process.platform !== 'darwin', 'app.dock 只在 macOS 上有');
+  await editorPage(app);
+  // Electron 的 visibleOnFullScreen 默认会 app.dock.hide();HUD 预热窗口在启动时就建,
+  // 所以必须在启动窗口都到位之后再断言
+  expect(await app.evaluate(({ app }) => app.dock.isVisible())).toBe(true);
+});
+
+test('编辑器关掉后,点 Dock 图标会重新打开', async ({ app }) => {
+  await editorPage(app);
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()
+      .find((win) => win.webContents.getURL().includes('/renderer/index.html'))
+      ?.close();
+  });
+  await expect.poll(() => hook(app, 'mainWindowCount')).toBe(0);
+
+  // 真点 Dock 图标要投全局鼠标事件,这里直接触发同一个 activate 事件
+  await app.evaluate(({ app }) => app.emit('activate'));
+
+  const reopened = await pageWithUrl(app, '/renderer/index.html');
+  await expect(reopened).toHaveTitle('SnapMate');
+  expect(await reopened.evaluate(() => document.visibilityState)).toBe('visible');
 });
