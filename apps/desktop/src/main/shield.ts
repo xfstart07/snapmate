@@ -6,6 +6,7 @@ import {
   type InputSpec,
   type PostedEvent,
   type ShieldCursor,
+  type ShieldDragZone,
   type ShieldEvent,
   type ShieldPanel,
   type ShieldReply,
@@ -90,7 +91,11 @@ export class Shield {
   private transport: ShieldTransport | null = null;
   private nextId = 1;
   private pending = new Map<number, Pending>();
-  private inputHandler: ((tag: string, input: InputSpec) => void) | null = null;
+  /** 多个窗口(选区 + 速览 HUD)可以同时关心挡板事件,全部订阅者都收到 */
+  private inputHandlers = new Set<(tag: string, input: InputSpec) => void>();
+  private dragHandlers = new Set<
+    (event: Extract<ShieldEvent, { event: 'dragStart' | 'dragEnd' }>) => void
+  >();
   /** 每个 panel tag 的全局原点:事件坐标减去它才是窗口内的坐标 */
   private origins = new Map<string, { x: number; y: number }>();
   private coveredFlag = false;
@@ -185,6 +190,12 @@ export class Shield {
     return reply?.ok === true;
   }
 
+  /** 设置原生拖拽区域(全局点坐标);cover 重建面板后区域清空,需要重新设置 */
+  async setDragZones(zones: ShieldDragZone[]): Promise<boolean> {
+    const reply = await this.request((id) => JSON.stringify({ id, cmd: 'drag', zones }));
+    return reply?.ok === true;
+  }
+
   /** 幂等;没盖着时直接结束。失败也不抛:助手不在时挡板已随进程消失 */
   async uncover(): Promise<void> {
     this.epoch += 1;
@@ -203,8 +214,22 @@ export class Shield {
     }
   }
 
-  onInput(handler: (tag: string, input: InputSpec) => void): void {
-    this.inputHandler = handler;
+  /** 订阅鼠标/进出事件;返回取消订阅。选区与 HUD 各订阅一份,互不覆盖 */
+  onInput(handler: (tag: string, input: InputSpec) => void): () => void {
+    this.inputHandlers.add(handler);
+    return () => {
+      this.inputHandlers.delete(handler);
+    };
+  }
+
+  /** 订阅原生拖拽的开始/结束;返回取消订阅 */
+  onDrag(
+    handler: (event: Extract<ShieldEvent, { event: 'dragStart' | 'dragEnd' }>) => void,
+  ): () => void {
+    this.dragHandlers.add(handler);
+    return () => {
+      this.dragHandlers.delete(handler);
+    };
   }
 
   /** 测试用:把一行当助手输出喂进同一条解析与分发路径,返回接受的帧数 */
@@ -212,15 +237,27 @@ export class Shield {
     const frame = parseShieldFrame(line);
     if (!frame) return 0;
     if (isShieldEvent(frame)) {
+      if (frame.event === 'dragStart' || frame.event === 'dragEnd') {
+        // 拖拽事件不带坐标,不依赖 panel 原点表
+        for (const handler of [...this.dragHandlers]) {
+          try {
+            handler(frame);
+          } catch (err) {
+            this.log(`拖拽事件分发失败: ${err instanceof Error ? err.message : String(err)}`);
+          }
+        }
+        return 1;
+      }
       const origin = this.origins.get(frame.tag);
-      const handler = this.inputHandler;
-      if (handler && origin) {
+      if (origin) {
         const input = toInputSpec(frame, origin);
         if (input) {
-          try {
-            handler(frame.tag, input);
-          } catch (err) {
-            this.log(`挡板事件分发失败: ${err instanceof Error ? err.message : String(err)}`);
+          for (const handler of [...this.inputHandlers]) {
+            try {
+              handler(frame.tag, input);
+            } catch (err) {
+              this.log(`挡板事件分发失败: ${err instanceof Error ? err.message : String(err)}`);
+            }
           }
         }
       }

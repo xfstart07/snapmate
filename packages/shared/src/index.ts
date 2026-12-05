@@ -22,6 +22,8 @@ export const SOURCE_LABEL: Record<CaptureSource | 'unknown', string> = {
  * 新增设置项 = 这里加字段 + main/settings.ts 的校验表加一行。
  */
 export interface Settings {
+  /** 截图完成后去哪;默认 'hud'(右下角速览,不抢前台) */
+  afterCapture: 'hud' | 'editor';
   /** 历史保留天数;0 = 永久 */
   historyDays: number;
 }
@@ -172,6 +174,37 @@ export function scaleRect(r: Rect, factor: number): Rect {
     width: Math.round(r.width * factor),
     height: Math.round(r.height * factor),
   };
+}
+
+/* ---------- 速览 HUD 契约 ---------- */
+
+/** HUD 上的动作意图:renderer 只发意图,执行全部在 main */
+export type HudAction = 'copy' | 'save' | 'pin' | 'edit' | 'ocr' | 'settings' | 'dismiss';
+
+/** main → HUD 页面的一次展示 */
+export interface HudPayload {
+  path: string;
+  /** 缩略图 data URL(2x 编码) */
+  png: string;
+  /** 缩略图在窗口里的 CSS 尺寸(与 main 算窗口大小时用的是同一组数) */
+  width: number;
+  height: number;
+}
+
+export type HudViewState =
+  | { kind: 'shown'; remainingMs: number } // main 每 100ms 推一次,渲染层只画,不计时
+  | { kind: 'busy'; action: HudAction }
+  | { kind: 'feedback'; ok: boolean; text: string };
+
+/** HUD 渲染进程桥(preload 挂到 window.snapmateHud) */
+export interface HudBridge {
+  action(action: HudAction): void;
+  /** 缩略图在窗口内的位置与尺寸(CSS px),main 据此把挡板拖拽区域换算成全局坐标 */
+  layout(rect: Rect): void;
+  onShow(cb: (payload: HudPayload) => void): () => void;
+  onState(cb: (state: HudViewState) => void): () => void;
+  /** 出场动画的信号:main 收到 hide 后先让页面淡出,再真正隐藏窗口 */
+  onHide(cb: () => void): () => void;
 }
 
 /* ---------- 窗口截图契约 ---------- */

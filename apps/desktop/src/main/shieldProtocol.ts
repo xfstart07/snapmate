@@ -17,7 +17,9 @@ export type ShieldEvent =
     }
   | { event: 'move' | 'drag'; tag: string; x: number; y: number; mods: ShieldMods[] }
   | { event: 'enter' | 'leave'; tag: string }
-  | { event: 'context'; tag: string; x: number; y: number };
+  | { event: 'context'; tag: string; x: number; y: number }
+  /** 挡板里的原生拖拽会话:开始时告诉 main 拖的是哪个文件,结束时带上落点操作 */
+  | { event: 'dragStart' | 'dragEnd'; tag: string; path: string; operation?: string };
 
 export type ShieldReply = {
   id: number;
@@ -39,8 +41,13 @@ export interface ShieldPanel {
   height: number;
 }
 
+/** 拖拽区域:全局点坐标;按下后位移超过阈值才开始原生拖拽 */
+export interface ShieldDragZone extends ShieldPanel {
+  path: string;
+}
+
 export type PostedEvent =
-  | { type: 'move' | 'down' | 'up'; x: number; y: number }
+  | { type: 'move' | 'down' | 'up' | 'drag'; x: number; y: number }
   | { type: 'key'; code: number };
 
 /** 转发给 webContents.sendInputEvent 的形状(electron 的 MouseInputEvent 子集) */
@@ -100,6 +107,15 @@ function parseEvent(frame: Record<string, unknown>): ShieldEvent | null {
       const { x, y } = frame;
       if (!isNumber(x) || !isNumber(y)) return null;
       return { event, tag, x, y };
+    }
+    case 'dragStart':
+    case 'dragEnd': {
+      const { path, operation } = frame;
+      if (typeof path !== 'string') return null;
+      if (operation !== undefined && typeof operation !== 'string') return null;
+      return operation === undefined
+        ? { event, tag, path }
+        : { event, tag, path, operation };
     }
     default:
       return null;
@@ -179,5 +195,9 @@ export function toInputSpec(ev: ShieldEvent, origin: { x: number; y: number }): 
       // 实测:sendInputEvent 的 contextMenu 不会触发 DOM contextmenu;
       // 右键 mouseUp 才会(Chromium 在右键松开时合成 contextmenu),配套的 down 已在先转发
       return { type: 'mouseUp', ...local(ev.x, ev.y), button: 'right', clickCount: 1 };
+    case 'dragStart':
+    case 'dragEnd':
+      // 原生拖拽会话由助手自己完成,不往页面转发鼠标事件
+      return null;
   }
 }

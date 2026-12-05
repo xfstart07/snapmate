@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Shield, type ShieldTransport } from './shield';
-import type { InputSpec, ShieldPanel } from './shieldProtocol';
+import type { InputSpec, ShieldDragZone, ShieldPanel } from './shieldProtocol';
 
 /** 假助手进程:记录发来的请求,按配置逐条应答,也能模拟崩溃 */
 class FakeTransport implements ShieldTransport {
@@ -274,6 +274,65 @@ describe('Shield 输入分发', () => {
     expect(shield.ingestLine('oops')).toBe(0);
     expect(shield.ingestLine('{"id":99,"ok":true}')).toBe(1);
     expect(shield.ingestLine('{"event":"enter","tag":"nobody"}')).toBe(1);
+  });
+});
+
+describe('Shield 拖拽与多订阅', () => {
+  it('setDragZones 发 drag 请求并带回成功', async () => {
+    const { shield, transports } = setup({
+      spawn: (list) => spawnInto(list, (t) => (t.responder = okReply)),
+    });
+    await shield.cover([primary]);
+    const zones: ShieldDragZone[] = [
+      { tag: '1', x: 10, y: 20, width: 200, height: 100, path: '/tmp/a.png' },
+    ];
+    await expect(shield.setDragZones(zones)).resolves.toBe(true);
+    expect(transports[0].sent.at(-1)).toEqual({ id: 2, cmd: 'drag', zones });
+  });
+
+  it('多个订阅者都收到输入;取消订阅后不再收到', async () => {
+    const { shield } = setup({
+      spawn: (list) => spawnInto(list, (t) => (t.responder = okReply)),
+    });
+    await shield.cover([primary]);
+    const first: string[] = [];
+    const second: string[] = [];
+    const offFirst = shield.onInput((tag, input) => first.push(`${tag}:${input.type}`));
+    shield.onInput((tag, input) => second.push(`${tag}:${input.type}`));
+
+    shield.ingestLine('{"event":"down","tag":"1","x":1,"y":2,"button":"left","clicks":1,"mods":[]}');
+    expect(first).toEqual(['1:mouseDown']);
+    expect(second).toEqual(['1:mouseDown']);
+
+    offFirst();
+    shield.ingestLine('{"event":"up","tag":"1","x":1,"y":2,"button":"left","clicks":1,"mods":[]}');
+    expect(first).toEqual(['1:mouseDown']);
+    expect(second).toEqual(['1:mouseDown', '1:mouseUp']);
+  });
+
+  it('dragStart / dragEnd 走 onDrag,不混进鼠标事件', async () => {
+    const { shield } = setup({
+      spawn: (list) => spawnInto(list, (t) => (t.responder = okReply)),
+    });
+    await shield.cover([primary]);
+    const drags: string[] = [];
+    const inputs: string[] = [];
+    shield.onDrag((event) => drags.push(`${event.event}:${event.path}:${event.operation ?? ''}`));
+    shield.onInput((_, input) => inputs.push(input.type));
+
+    expect(shield.ingestLine('{"event":"dragStart","tag":"1","path":"/tmp/a.png"}')).toBe(1);
+    expect(
+      shield.ingestLine('{"event":"dragEnd","tag":"1","path":"/tmp/a.png","operation":"1"}'),
+    ).toBe(1);
+    expect(drags).toEqual(['dragStart:/tmp/a.png:', 'dragEnd:/tmp/a.png:1']);
+    expect(inputs).toEqual([]);
+  });
+
+  it('坏拖拽帧被丢弃', async () => {
+    const { shield } = setup();
+    expect(shield.ingestLine('{"event":"dragStart","tag":"1"}')).toBe(0);
+    expect(shield.ingestLine('{"event":"dragEnd","tag":"1","path":3}')).toBe(0);
+    expect(shield.ingestLine('{"event":"dragEnd","tag":"1","path":"/a","operation":2}')).toBe(0);
   });
 });
 

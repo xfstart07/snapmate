@@ -18,12 +18,22 @@ function tempFile(): string {
 
 describe('sanitizeSettings', () => {
   it('合法值透传', () => {
-    expect(sanitizeSettings({ historyDays: 7 })).toEqual({ historyDays: 7 });
-    expect(sanitizeSettings({ historyDays: 90 })).toEqual({ historyDays: 90 });
+    expect(sanitizeSettings({ historyDays: 7 })).toEqual({ afterCapture: 'hud', historyDays: 7 });
+    expect(sanitizeSettings({ historyDays: 90 })).toEqual({ afterCapture: 'hud', historyDays: 90 });
+    expect(sanitizeSettings({ afterCapture: 'editor', historyDays: 7 })).toEqual({
+      afterCapture: 'editor',
+      historyDays: 7,
+    });
   });
 
   it('0 = 永久,是合法值', () => {
-    expect(sanitizeSettings({ historyDays: 0 })).toEqual({ historyDays: 0 });
+    expect(sanitizeSettings({ historyDays: 0 })).toEqual({ afterCapture: 'hud', historyDays: 0 });
+  });
+
+  it('afterCapture 只认 hud / editor,其余回落默认', () => {
+    for (const afterCapture of ['HUD', 'window', '', null, 3, undefined]) {
+      expect(sanitizeSettings({ afterCapture })).toEqual(DEFAULT_SETTINGS);
+    }
   });
 
   it('负数 / 小数 / 字符串 / NaN 各自回落默认', () => {
@@ -41,7 +51,10 @@ describe('sanitizeSettings', () => {
 
   it('缺失字段回落默认,未知字段直接丢弃', () => {
     expect(sanitizeSettings({})).toEqual(DEFAULT_SETTINGS);
-    expect(sanitizeSettings({ historyDays: 90, afterCapture: 'hud' })).toEqual({ historyDays: 90 });
+    expect(sanitizeSettings({ historyDays: 90, afterCapture: 'hud', nope: true })).toEqual({
+      afterCapture: 'hud',
+      historyDays: 90,
+    });
   });
 
   it('非对象一律回落默认,不抛', () => {
@@ -60,13 +73,13 @@ describe('SettingsStore', () => {
   it('update 落盘 + 原子替换;新实例读同一文件得到一致结果', () => {
     const file = tempFile();
     const first = new SettingsStore({ file });
-    expect(first.update({ historyDays: 7 })).toEqual({ historyDays: 7 });
+    expect(first.update({ historyDays: 7 })).toEqual({ afterCapture: 'hud', historyDays: 7 });
 
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ historyDays: 7 });
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ afterCapture: 'hud', historyDays: 7 });
     expect(readdirSync(dirname(file))).toEqual(['settings.json']); // 没有残留 .tmp
 
     const second = new SettingsStore({ file });
-    expect(second.get()).toEqual({ historyDays: 7 });
+    expect(second.get()).toEqual({ afterCapture: 'hud', historyDays: 7 });
   });
 
   it('坏 JSON 用默认值,且不清空、不覆盖用户文件', () => {
@@ -91,9 +104,12 @@ describe('SettingsStore', () => {
     const store = new SettingsStore({ file });
     store.update({ historyDays: 7 });
 
-    expect(store.update({})).toEqual({ historyDays: 7 });
-    expect(store.update({ historyDays: -1 })).toEqual({ historyDays: 7 });
-    expect(store.update('nonsense')).toEqual({ historyDays: 7 });
+    expect(store.update({})).toEqual({ afterCapture: 'hud', historyDays: 7 });
+    expect(store.update({ historyDays: -1, afterCapture: 'bogus' })).toEqual({
+      afterCapture: 'hud',
+      historyDays: 7,
+    });
+    expect(store.update('nonsense')).toEqual({ afterCapture: 'hud', historyDays: 7 });
   });
 
   it('get 返回快照,调用方改了不影响 store', () => {

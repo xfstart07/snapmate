@@ -10,13 +10,26 @@ final class ShieldPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-final class ShieldView: NSView {
+struct DragZone {
+    let x: Double, y: Double, width: Double, height: Double
+    let path: String
+}
+
+final class ShieldView: NSView, NSDraggingSource {
     // 不能叫 tag:NSView 自带 Int 类型的 tag 属性
     var panelTag = ""
     var send: (([String: Any]) -> Void)?
     var cursor: () -> NSCursor = { .crosshair }
+    var zones: [DragZone] = []
+    /** 落在拖拽区域里的按下:等判明是点击还是拖拽 */
+    private var pending: (zone: DragZone, down: NSEvent)?
+    private var dragging = false
+    private var activePath = ""
 
     override var acceptsFirstResponder: Bool { false }
+    // 应用不在前台时,第一次点击默认被吞掉(用来激活应用);挡板永远不激活应用,
+    // 所以必须接住第一次鼠标:否则用户的第一下就丢了
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func viewDidMoveToWindow() {
         guard window != nil else { return }
@@ -70,10 +83,83 @@ final class ShieldView: NSView {
         send?(["event": event, "tag": panelTag, "x": p.x, "y": p.y])
     }
 
-    override func mouseDown(with event: NSEvent) { click("down", event, button: "left") }
-    override func mouseUp(with event: NSEvent) { click("up", event, button: "left") }
+    private func zone(at point: (x: Double, y: Double)) -> DragZone? {
+        zones.first { z in
+            point.x >= z.x && point.x <= z.x + z.width && point.y >= z.y && point.y <= z.y + z.height
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if let hit = zone(at: point(event)) {
+            pending = (hit, event) // 等判明是点击还是拖拽
+            return
+        }
+        click("down", event, button: "left")
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        if let hit = pending, !dragging {
+            // 没到阈值:是一次普通点击,把按下与松开按顺序补给 HUD
+            pending = nil
+            click("down", hit.down, button: "left")
+            click("up", event, button: "left")
+            return
+        }
+        if dragging { return } // 拖拽会话自己收尾
+        click("up", event, button: "left")
+    }
+
     override func mouseMoved(with event: NSEvent) { travel("move", event) }
-    override func mouseDragged(with event: NSEvent) { travel("drag", event) }
+
+    override func mouseDragged(with event: NSEvent) {
+        if let hit = pending, !dragging {
+            let dx = event.locationInWindow.x - hit.down.locationInWindow.x
+            let dy = event.locationInWindow.y - hit.down.locationInWindow.y
+            if (dx * dx + dy * dy) > 25 { // 5pt 阈值
+                startDrag(hit.zone, event: event)
+                return
+            }
+        }
+        travel("drag", event)
+    }
+
+    private func startDrag(_ zone: DragZone, event: NSEvent) {
+        dragging = true
+        pending = nil
+        activePath = zone.path
+        let url = URL(fileURLWithPath: zone.path)
+        let item = NSDraggingItem(pasteboardWriter: url as NSURL)
+        let source = NSImage(contentsOf: url)
+        let box = NSSize(width: 96, height: 96)
+        let scale = min(1, box.width / max(source?.size.width ?? 1, 1), box.height / max(source?.size.height ?? 1, 1))
+        let size = NSSize(
+            width: max(16, (source?.size.width ?? 64) * scale),
+            height: max(16, (source?.size.height ?? 64) * scale))
+        let image = NSImage(size: size)
+        image.lockFocus()
+        source?.draw(in: NSRect(origin: .zero, size: size), from: .zero, operation: .sourceOver, fraction: 1)
+        image.unlockFocus()
+        let at = event.locationInWindow
+        item.setDraggingFrame(
+            NSRect(x: at.x - size.width / 2, y: at.y - size.height / 2, width: size.width, height: size.height),
+            contents: image)
+        let session = beginDraggingSession(with: [item], event: event, source: self)
+        session.animatesToStartingPositionsOnCancelOrFail = true
+        send?(["event": "dragStart", "tag": panelTag, "path": zone.path])
+    }
+
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        .copy
+    }
+
+    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        dragging = false
+        send?([
+            "event": "dragEnd", "tag": panelTag, "path": activePath,
+            "operation": String(operation.rawValue),
+        ])
+        activePath = ""
+    }
     // 右键菜单时机在松开:右键松开单独发 context,右键按下仍按 down 报(button=right)
     override func rightMouseDown(with event: NSEvent) { click("down", event, button: "right") }
     override func rightMouseUp(with event: NSEvent) { at("context", event) }
@@ -143,6 +229,7 @@ final class Controller: NSObject, NSApplicationDelegate {
         case "cover": cover(obj, id: id)
         case "uncover": uncover(id: id)
         case "cursor": changeCursor(obj, id: id)
+        case "drag": setZones(obj, id: id)
         case "post": post(obj, id: id)
         case "selftest": selfTest(obj, id: id)
         case "ax": reply(id, ok: true, trusted: AXIsProcessTrusted())
@@ -177,6 +264,27 @@ final class Controller: NSObject, NSApplicationDelegate {
     private func uncover(id: Int) {
         tearDown()
         currentCursor = .arrow // 挡板撤了,别把十字光标留在别的窗口上
+        reply(id, ok: true)
+    }
+
+    private func setZones(_ obj: [String: Any], id: Int) {
+        guard let raw = obj["zones"] as? [[String: Any]] else {
+            reply(id, ok: false, error: "bad-request")
+            return
+        }
+        var byTag: [String: [DragZone]] = [:]
+        for item in raw {
+            guard
+                let tag = item["tag"] as? String,
+                let x = number(item["x"]), let y = number(item["y"]),
+                let width = number(item["width"]), let height = number(item["height"]),
+                let path = item["path"] as? String
+            else { continue }
+            byTag[tag, default: []].append(DragZone(x: x, y: y, width: width, height: height, path: path))
+        }
+        for panel in panels {
+            (panel.contentView as? ShieldView)?.zones = byTag[(panel.contentView as? ShieldView)?.panelTag ?? ""] ?? []
+        }
         reply(id, ok: true)
     }
 
@@ -258,10 +366,13 @@ final class Controller: NSObject, NSApplicationDelegate {
         for item in raw {
             let kind = item["type"] as? String
             switch kind {
-            case "move", "down", "up":
+            case "move", "down", "up", "drag":
                 guard let x = number(item["x"]), let y = number(item["y"]) else { continue }
                 let type: CGEventType =
-                    kind == "down" ? .leftMouseDown : kind == "up" ? .leftMouseUp : .mouseMoved
+                    kind == "down" ? .leftMouseDown
+                    : kind == "up" ? .leftMouseUp
+                    : kind == "drag" ? .leftMouseDragged
+                    : .mouseMoved
                 plan.append(.mouse(type, CGPoint(x: x, y: y)))
             case "key":
                 guard let code = number(item["code"]).map(Int.init), code >= 0, code <= 0xFFFF else { continue }
