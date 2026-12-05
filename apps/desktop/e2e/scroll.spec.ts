@@ -94,10 +94,21 @@ async function clickInBar(
   expect(posted.ok).toBe(true);
 }
 
+/** 按 URL 找新窗口:启动时的 HUD 预热窗口可能先到,不能拿"下一个窗口"当 picker */
+async function pageWithUrl(app: ElectronApplication, part: string): Promise<Page> {
+  await expect
+    .poll(async () => (await app.windows()).some((win) => win.url().includes(part)), {
+      timeout: 15000,
+      intervalMs: 100,
+    })
+    .toBe(true);
+  return (await app.windows()).find((win) => win.url().includes(part))!;
+}
+
 /** 托盘同款入口 → picker 里选中目标窗口 → 待命 */
 async function armOnTarget(app: ElectronApplication): Promise<void> {
   await hook(app, 'runScrollCapture');
-  const picker = await app.waitForEvent('window');
+  const picker = await pageWithUrl(app, '/renderer/picker/');
   await picker.waitForSelector('.card');
   const card = picker.locator('.card', { hasText: TARGET_TITLE });
   await expect(card, 'picker 里应该能看到另一个应用的目标窗口').toHaveCount(1);
@@ -219,6 +230,14 @@ test('滚动截图:待命时取消 → 不写历史、目标不滚动、现场�
   try {
     const targetPage = await target.firstWindow();
     await armOnTarget(app);
+
+    // 别的截图入口不能把控制条的挡板抢走:待命状态保持,也不许多出窗口
+    await hook(app, 'runRegionCapture');
+    await hook(app, 'runWindowCapture');
+    await new Promise((r) => setTimeout(r, 500));
+    expect(await hook(app, 'scrollState')).toMatchObject({ kind: 'armed' });
+    expect(await hook(app, 'mainWindowCount')).toBe(1);
+
     await clickInBar(app, await barPage(app), '[data-action="cancel"]');
 
     await expect

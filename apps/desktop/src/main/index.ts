@@ -437,6 +437,8 @@ function openRecording(path: string): void {
 
 /** 录屏:overlay 选区 → 原生助手开录 → 顶部控制条 */
 async function runRegionRecording(): Promise<void> {
+  // 滚动截图待命/运行中也是模态流程,别用选区把它的挡板抢走
+  if (scrollCapture.active) return;
   const granted = isTest ? screenAccessProbe() : await requestScreenAccess();
   if (!granted) {
     console.error('[snapmate] 无屏幕录制权限,取消录屏');
@@ -475,8 +477,8 @@ function pinLastCapture(): void {
 // 历史名字保留:托盘与 e2e 钩子都叫它,行为已由 deliver() 按设置决定去向
 function captureFullscreenToEditor(): void {
   void (async () => {
-    // 选区进行中不再开第二条截图流程(否则 HUD 会接管挡板,选区裸奔)
-    if (overlayManager.active) return;
+    // 选区/滚动截图进行中不再开第二条截图流程(否则 HUD 会接管挡板,选区裸奔)
+    if (overlayManager.active || scrollCapture.active) return;
     void hud.hide();
     rememberCaptureFocus();
     if (!(await requestScreenAccess())) {
@@ -497,6 +499,8 @@ function captureFullscreenToEditor(): void {
 
 /** 区域截图:overlay 拖选 → 裁剪字节落盘 → 编辑器 */
 async function runRegionCapture(): Promise<void> {
+  // 任何一条截图流程进行中都不再开第二条:滚动截图的控制条还占着挡板
+  if (overlayManager.active || windowCapture.active || scrollCapture.active) return;
   // 旧 HUD 立即让位;它的挡板归属('hud')不会拆掉接下来选区盖上的挡板
   void hud.hide();
   rememberCaptureFocus();
@@ -522,7 +526,7 @@ async function runRegionCapture(): Promise<void> {
 
 /** 窗口截图:picker 选窗口 → 整屏裁剪 → 编辑器 */
 async function runWindowCapture(): Promise<void> {
-  if (overlayManager.active) return;
+  if (overlayManager.active || scrollCapture.active) return;
   void hud.hide();
   rememberCaptureFocus();
   const granted = isTest ? screenAccessProbe() : await requestScreenAccess();

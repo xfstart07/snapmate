@@ -40,12 +40,25 @@ async function pngFixture(editor: Page, dir: string): Promise<string> {
   return file;
 }
 
+/**
+ * 按 URL 找新窗口。不用 app.waitForEvent('window'):应用启动时 HUD 预热窗口
+ * 可能晚到一步,先到的事件会把 HUD 当成目标窗口,机器负载高时必现。
+ */
+async function pageWithUrl(app: ElectronApplication, part: string): Promise<Page> {
+  await expect
+    .poll(async () => (await app.windows()).some((win) => win.url().includes(part)), {
+      timeout: 15000,
+      intervalMs: 100,
+    })
+    .toBe(true);
+  return (await app.windows()).find((win) => win.url().includes(part))!;
+}
+
 /** 打开设置窗口并等页面就绪(先等编辑器窗口:main 的测试钩子在 whenReady 里才注册) */
 async function openSettings(app: ElectronApplication): Promise<Page> {
   await editorPage(app);
-  const appeared = app.waitForEvent('window');
   await hook(app, 'openSettings');
-  const win = await appeared;
+  const win = await pageWithUrl(app, '/renderer/settings/');
   await win.waitForSelector('.seg button');
   return win;
 }
@@ -130,9 +143,8 @@ function historyStat(page: Page): Promise<string> {
 
 test('设置:历史页底部的保留期文案跟着设置变', async ({ app }) => {
   await editorPage(app);
-  const appeared = app.waitForEvent('window');
   await hook(app, 'openHistory');
-  const win = await appeared;
+  const win = await pageWithUrl(app, '/renderer/history/');
   await win.waitForSelector('#status');
 
   await expect.poll(() => historyStat(win)).toContain('保留 30 天');
