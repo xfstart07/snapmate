@@ -1,0 +1,164 @@
+/**
+ * 挡板助手(tools/shield)的协议层:纯函数,不依赖 electron。
+ * 助手是另一个进程,它的 stdout 每一行都按边界外数据解析;坏行返回 null,绝不抛出。
+ */
+
+export type ShieldMods = 'shift' | 'ctrl' | 'alt' | 'cmd';
+
+export type ShieldEvent =
+  | {
+      event: 'down' | 'up';
+      tag: string;
+      x: number;
+      y: number;
+      button: 'left' | 'right';
+      clicks: number;
+      mods: ShieldMods[];
+    }
+  | { event: 'move' | 'drag'; tag: string; x: number; y: number; mods: ShieldMods[] }
+  | { event: 'enter' | 'leave'; tag: string }
+  | { event: 'context'; tag: string; x: number; y: number };
+
+export type ShieldReply = { id: number; ok: boolean; error?: string; trusted?: boolean };
+
+export type ShieldCursor = 'arrow' | 'crosshair' | 'grab' | 'grabbing';
+
+export interface ShieldPanel {
+  tag: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export type PostedEvent =
+  | { type: 'move' | 'down' | 'up'; x: number; y: number }
+  | { type: 'key'; code: number };
+
+/** 转发给 webContents.sendInputEvent 的形状(electron 的 MouseInputEvent 子集) */
+export interface InputSpec {
+  type: 'mouseDown' | 'mouseUp' | 'mouseMove' | 'mouseEnter' | 'mouseLeave' | 'contextMenu';
+  x?: number;
+  y?: number;
+  button?: 'left' | 'right';
+  clickCount?: number;
+  /** Electron 的修饰键名(control 而不是 ctrl,meta 而不是 cmd) */
+  modifiers?: string[];
+}
+
+const MODS: readonly ShieldMods[] = ['shift', 'ctrl', 'alt', 'cmd'];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function parseMods(value: unknown): ShieldMods[] | null {
+  if (!Array.isArray(value)) return null;
+  const mods: ShieldMods[] = [];
+  for (const mod of value) {
+    if (typeof mod !== 'string' || !MODS.includes(mod as ShieldMods)) return null;
+    mods.push(mod as ShieldMods);
+  }
+  return mods;
+}
+
+function parseEvent(frame: Record<string, unknown>): ShieldEvent | null {
+  const { event, tag } = frame;
+  if (typeof event !== 'string' || typeof tag !== 'string') return null;
+  switch (event) {
+    case 'down':
+    case 'up': {
+      const { x, y, button, clicks } = frame;
+      const mods = parseMods(frame['mods']);
+      if (!isNumber(x) || !isNumber(y) || !isNumber(clicks) || mods === null) return null;
+      if (button !== 'left' && button !== 'right') return null;
+      return { event, tag, x, y, button, clicks, mods };
+    }
+    case 'move':
+    case 'drag': {
+      const { x, y } = frame;
+      const mods = parseMods(frame['mods']);
+      if (!isNumber(x) || !isNumber(y) || mods === null) return null;
+      return { event, tag, x, y, mods };
+    }
+    case 'enter':
+    case 'leave':
+      return { event, tag };
+    case 'context': {
+      const { x, y } = frame;
+      if (!isNumber(x) || !isNumber(y)) return null;
+      return { event, tag, x, y };
+    }
+    default:
+      return null;
+  }
+}
+
+/** 解析一行;不是合法帧返回 null,不抛异常 */
+export function parseShieldFrame(line: string): ShieldEvent | ShieldReply | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(line);
+  } catch {
+    return null;
+  }
+  if (!isRecord(raw)) return null;
+  if (typeof raw['event'] === 'string') return parseEvent(raw);
+  const { id, ok } = raw;
+  if (!isNumber(id) || typeof ok !== 'boolean') return null;
+  if ('error' in raw && typeof raw['error'] !== 'string') return null;
+  if ('trusted' in raw && typeof raw['trusted'] !== 'boolean') return null;
+  const reply: ShieldReply = { id, ok };
+  if (typeof raw['error'] === 'string') reply.error = raw['error'];
+  if (typeof raw['trusted'] === 'boolean') reply.trusted = raw['trusted'];
+  return reply;
+}
+
+const ELECTRON_MODS: Record<ShieldMods, string> = {
+  shift: 'shift',
+  ctrl: 'control',
+  alt: 'alt',
+  cmd: 'meta',
+};
+
+/** origin 是目标窗口 contentBounds 的左上角;返回 null 表示这个事件不该转发 */
+export function toInputSpec(ev: ShieldEvent, origin: { x: number; y: number }): InputSpec | null {
+  const local = (x: number, y: number) => ({
+    x: Math.round(x - origin.x),
+    y: Math.round(y - origin.y),
+  });
+  const modifiers = (mods: ShieldMods[]) => mods.map((mod) => ELECTRON_MODS[mod]);
+  switch (ev.event) {
+    case 'down':
+      return {
+        type: 'mouseDown',
+        ...local(ev.x, ev.y),
+        button: ev.button,
+        clickCount: ev.clicks,
+        modifiers: modifiers(ev.mods),
+      };
+    case 'up':
+      return {
+        type: 'mouseUp',
+        ...local(ev.x, ev.y),
+        button: ev.button,
+        clickCount: ev.clicks,
+        modifiers: modifiers(ev.mods),
+      };
+    case 'move':
+      return { type: 'mouseMove', ...local(ev.x, ev.y), modifiers: modifiers(ev.mods) };
+    case 'drag':
+      // 让渲染层拿到与真实左键拖动一致的 mousemove:按住左键
+      return { type: 'mouseMove', ...local(ev.x, ev.y), button: 'left', modifiers: modifiers(ev.mods) };
+    case 'enter':
+    case 'leave':
+      // 协议里进出事件不带坐标;渲染层不用它,给 0,0 满足 sendInputEvent 的必填坐标
+      return { type: ev.event === 'enter' ? 'mouseEnter' : 'mouseLeave', x: 0, y: 0 };
+    case 'context':
+      return { type: 'contextMenu', ...local(ev.x, ev.y) };
+  }
+}
