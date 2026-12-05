@@ -1,7 +1,8 @@
-import { BrowserWindow, ipcMain, screen } from 'electron';
+import { BrowserWindow, ipcMain, screen, type MouseInputEvent } from 'electron';
 import { join } from 'node:path';
 import type { OverlayConfirmPayload, Rect } from '@snapmate/shared';
 import { captureDisplaysTo, captureDir } from './capture';
+import type { Shield } from './shield';
 
 export type OverlayOutcome =
   | { kind: 'confirm'; displayId: number; rect: Rect; png: Uint8Array }
@@ -14,12 +15,25 @@ export const MIN_SELECTION_PX = 4;
  * 区域截图 overlay:
  * 一次 `screencapture` 冻结每个显示器的底图,各盖一个全屏窗口,
  * 用户在其上拖选;确认时由 overlay 渲染层就地裁剪 PNG 字节回传。
+ *
+ * darwin 下窗口是 `panel`:出现时不激活应用;指针挡板盖在它上面收鼠标,
+ * 整个选区过程不抢前台应用的焦点。挡板不可用时退回普通路径(功能完整,但会抢焦点)。
  */
 export class OverlayManager {
   private windows: BrowserWindow[] = [];
+  /** 显示器 id(挡板 tag)→ 窗口,挡板事件按它找目标窗口 */
+  private windowsByTag = new Map<string, BrowserWindow>();
   private pending?: (outcome: OverlayOutcome) => void;
+  private readonly shield?: Shield;
 
-  constructor() {
+  constructor(shield?: Shield) {
+    this.shield = shield;
+    // 挡板事件是全局坐标,换成窗口内坐标由客户端的原点表完成;这里只负责投递
+    shield?.onInput((tag, input) => {
+      const win = this.windowsByTag.get(tag);
+      if (!win || win.isDestroyed()) return;
+      win.webContents.sendInputEvent(input as MouseInputEvent);
+    });
     ipcMain.on(
       'overlay:confirm',
       (event, payload: OverlayConfirmPayload, png: Uint8Array) => {
@@ -58,8 +72,14 @@ export class OverlayManager {
   }
 
   private closeAll(): void {
+    // 挡板先收:它的面板必须和选区窗口一起消失,否则会变成挡在别的窗口上的透明黑幕。
+    // 不等应答:助手侧 uncover 幂等,进程没了面板也随进程消失
+    void this.shield?.uncover().catch((err: unknown) => {
+      console.error('[snapmate] 收起挡板失败:', err);
+    });
     for (const w of this.windows) w.destroy();
     this.windows = [];
+    this.windowsByTag.clear();
     this.pending = undefined;
   }
 
@@ -96,6 +116,8 @@ export class OverlayManager {
           roundedCorners: false,
           skipTaskbar: true,
           backgroundColor: '#000000',
+          // panel 窗口 show/focus 不激活应用,键盘(Esc)照常;其他平台没有这个语义
+          ...(process.platform === 'darwin' ? { type: 'panel' as const } : {}),
           webPreferences: {
             preload: join(__dirname, '../preload/overlay.js'),
             // 确认时的 toBlob 编码必须即时完成;节流会让 confirm 迟到秒级
@@ -105,6 +127,7 @@ export class OverlayManager {
         win.setAlwaysOnTop(true, 'screen-saver');
         win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
         win.on('closed', () => {
+          this.windowsByTag.delete(String(display.id));
           if (this.windows.includes(win)) {
             this.windows = this.windows.filter((x) => x !== win);
             if (this.pending && this.windows.length === 0) {
@@ -122,6 +145,17 @@ export class OverlayManager {
         win.show();
         win.focus();
         this.windows.push(win);
+        this.windowsByTag.set(String(display.id), win);
+      }
+      // 全部窗口就位后一起盖上挡板:窗口逐个出现时,先出现的那个已经能收到真实鼠标
+      if (this.shield) {
+        const panels = displays.map((d) => ({ tag: String(d.id), ...d.bounds }));
+        const covered = await this.shield.cover(panels, 'crosshair');
+        if (!covered) {
+          console.error(
+            '[snapmate] 指针挡板不可用,本次选区会抢走前台应用的焦点;运行 pnpm build:native 后重试',
+          );
+        }
       }
     } catch (err) {
       this.closeAll();

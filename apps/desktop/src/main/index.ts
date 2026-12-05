@@ -18,13 +18,22 @@ import {
 import { PinManager } from './pin';
 import { RecorderService } from './recorder';
 import { registerShortcuts, unregisterShortcuts } from './shortcuts';
+import { Shield } from './shield';
 import { createTray } from './tray';
 import { WindowCaptureManager } from './windowCapture';
 
 let editorWindow: BrowserWindow | null = null;
 let historyWindow: BrowserWindow | null = null;
 let quitting = false;
-const overlayManager = new OverlayManager();
+// 指针挡板只在 darwin 上有(非激活 NSPanel);首次选区时才拉起助手进程
+const shield =
+  process.platform === 'darwin'
+    ? new Shield({
+        binary: join(__dirname, '../../native/shield'),
+        log: (message) => console.error(`[snapmate] ${message}`),
+      })
+    : undefined;
+const overlayManager = new OverlayManager(shield);
 const windowCapture = new WindowCaptureManager();
 const recorder = new RecorderService();
 const isTest = process.env['SNAPMATE_TEST'] === '1';
@@ -320,6 +329,7 @@ app.on('will-quit', () => {
   } catch (err) {
     console.error('[snapmate] 注销全局热键失败:', err);
   }
+  shield?.dispose();
 });
 app.on('window-all-closed', () => {
   // 菜单栏常驻应用:平时关窗不退出,只有显式退出(托盘退出 / e2e close)才结束
