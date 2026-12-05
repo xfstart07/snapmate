@@ -62,6 +62,11 @@ export const ICONS = {
     '<path d="M3 9.5v3A1.5 1.5 0 0 0 4.5 14h9a1.5 1.5 0 0 0 1.5-1.5v-3"/><path d="M9 2.8V10.5"/><path d="M6 7.8l3 3 3-3"/>',
   ),
   drag: svg('<path d="M6.5 3.2v3.6M9 2v4.8M11.5 3.2v3.6"/><path d="M4 8.2v2.6a5 5 0 0 0 10 0V8.2"/>'),
+  play: svg('<path d="M6 3.6l8 5.4-8 5.4z" fill="currentColor" stroke="none"/>'),
+  stop: svg('<rect x="4.5" y="4.5" width="9" height="9" rx="2" fill="currentColor" stroke="none"/>'),
+  scrollCapture: svg(
+    '<rect x="4" y="2.2" width="10" height="13.6" rx="1.8"/><path d="M7 5.6h4M7 8.4h4"/><path d="M9 10.4v3.4M7.6 12.4L9 13.8l1.4-1.4"/>',
+  ),
 } satisfies Record<string, string>;
 
 export type IconName = keyof typeof ICONS;

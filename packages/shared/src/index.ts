@@ -6,7 +6,13 @@
 export const APP_NAME = 'SnapMate';
 
 /** 截图来源 = 历史文件名前缀,文件即真相 */
-export type CaptureSource = 'region' | 'fullscreen' | 'window' | 'merge' | 'import';
+export type CaptureSource =
+  | 'region'
+  | 'fullscreen'
+  | 'window'
+  | 'merge'
+  | 'import'
+  | 'scroll';
 
 export const SOURCE_LABEL: Record<CaptureSource | 'unknown', string> = {
   region: '区域',
@@ -14,6 +20,7 @@ export const SOURCE_LABEL: Record<CaptureSource | 'unknown', string> = {
   window: '窗口',
   merge: '合并',
   import: '导入',
+  scroll: '滚动',
   unknown: '其他',
 };
 
@@ -157,6 +164,8 @@ export interface OverlayConfirmPayload {
   displayId: number;
   /** overlay 窗口本地坐标系的选区 */
   rect: Rect;
+  /** 窗口 picker 顺带带回的进程号;选区 overlay 不带,滚动截图靠它激活目标 */
+  pid?: number;
 }
 
 /** overlay 渲染进程桥(preload 挂到 window.snapmateOverlay) */
@@ -224,6 +233,8 @@ export interface WindowEntry {
   id: number; // CGWindowID
   title: string;
   owner: string;
+  /** 窗口所属进程;滚动截图开拍前用它把目标应用激活到前台 */
+  pid: number;
   bounds: Rect;
   displayId: number;
 }
@@ -241,7 +252,28 @@ export interface PickerBridge {
   ready(): void;
   onPayload(cb: (payload: PickerPayload) => void): void;
   confirm(payload: OverlayConfirmPayload, png: Uint8Array): void;
+  /** 滚动截图:只回传窗口元数据,不裁剪 PNG */
+  confirmWindow(entry: WindowEntry): void;
   cancel(): void;
+}
+
+/* ---------- 滚动截图控制条契约 ---------- */
+
+export type ScrollAction = 'start' | 'stop' | 'cancel' | 'close';
+
+/** main 推给控制条的状态;renderer 只画,不推断 */
+export type ScrollViewState =
+  | { kind: 'armed' }
+  | { kind: 'running'; frames: number; height: number }
+  | { kind: 'stitching' }
+  | { kind: 'error'; message: string };
+
+/** 滚动截图控制条桥(preload 挂到 window.snapmateScroll) */
+export interface ScrollBridge {
+  action(action: ScrollAction): void;
+  onState(cb: (state: ScrollViewState) => void): () => void;
+  /** main 收到 hide 后先让页面淡出,再真正隐藏窗口 */
+  onHide(cb: () => void): () => void;
 }
 
 export { foldSearchText, locateFolded } from './textSearch';

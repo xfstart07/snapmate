@@ -1,12 +1,17 @@
-import { app, BrowserWindow, clipboard, nativeImage, screen } from 'electron';
+import { app, BrowserWindow, clipboard, globalShortcut, nativeImage, screen } from 'electron';
 import { execFile } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { APP_NAME, type HudAction, type RecordingResult } from '@snapmate/shared';
-import { captureDir, captureTo } from './capture';
+import {
+  APP_NAME,
+  type HudAction,
+  type RecordingResult,
+  type ScrollAction,
+} from '@snapmate/shared';
+import { captureDir, captureDisplaysTo, captureTo } from './capture';
 import { copyFileToClipboard, saveFileAs } from './export';
 import { HistoryStore } from './history';
 import { HUD_THUMB_MAX, HudManager } from './hud';
@@ -21,13 +26,20 @@ import {
 } from './permissions';
 import { PinManager } from './pin';
 import { RecorderService } from './recorder';
+import { ScrollController, type ScrollTarget } from './scrollCapture';
+import { createScrollSurface } from './scrollPanelWindow';
 import { SettingsStore } from './settings';
 import { openSettingsWindow } from './settingsWindow';
 import { registerShortcuts, unregisterShortcuts } from './shortcuts';
 import { Shield } from './shield';
 import type { PostedEvent } from './shieldProtocol';
+import type { RawFrame, StitchState } from './stitch';
 import { createTray } from './tray';
-import { WindowCaptureManager } from './windowCapture';
+import {
+  activateWindow,
+  currentWindowBounds,
+  WindowCaptureManager,
+} from './windowCapture';
 
 let editorWindow: BrowserWindow | null = null;
 let historyWindow: BrowserWindow | null = null;
@@ -111,6 +123,13 @@ function hudThumbnail(
   return { png: encoded.toDataURL(), width, height };
 }
 
+/** 显示器可用区域(不含菜单栏/Dock);找不到指定 id 就退回主屏 */
+function workAreaOf(displayId: number): Electron.Rectangle {
+  const display =
+    screen.getAllDisplays().find((item) => item.id === displayId) ?? screen.getPrimaryDisplay();
+  return display.workArea;
+}
+
 const hud = new HudManager({
   settings,
   surface: createHudSurface({
@@ -119,11 +138,7 @@ const hud = new HudManager({
   }),
   shield,
   thumbnail: hudThumbnail,
-  workArea: (displayId) => {
-    const display =
-      screen.getAllDisplays().find((item) => item.id === displayId) ?? screen.getPrimaryDisplay();
-    return display.workArea;
-  },
+  workArea: workAreaOf,
   actions: {
     copy: copyFileToClipboard,
     save: (path) => saveFileAs(null, path),
@@ -135,6 +150,102 @@ const hud = new HudManager({
     copyText: (text) => clipboard.writeText(text),
     settings: () => void openSettingsWindow(),
   },
+  log: (message) => console.error(`[snapmate] ${message}`),
+});
+
+/**
+ * 滚动截图逐帧捕获:一次 screencapture 覆盖全部显示器(N 路径 ↔ N 屏,顺序对应),
+ * 再从目标屏的整屏图里按 (窗口 bounds − 显示器 bounds) × scaleFactor 裁出窗口。
+ * 不用 -R:这台机器 HiDPI 上实测 "could not create image from rect"。
+ */
+async function captureScrollFrame(target: ScrollTarget): Promise<RawFrame> {
+  const displays = screen.getAllDisplays();
+  const display =
+    displays.find((item) => item.id === target.displayId) ?? screen.getPrimaryDisplay();
+  const dir = await captureDir();
+  const paths = displays.map((item) => join(dir, `scroll-${item.id}.png`));
+  await captureDisplaysTo(paths);
+  const index = Math.max(
+    0,
+    displays.findIndex((item) => item.id === display.id),
+  );
+  const image = nativeImage.createFromPath(paths[index]);
+  if (image.isEmpty()) throw new Error('无法读取截屏');
+  const scale = display.scaleFactor > 0 ? display.scaleFactor : 1;
+  const size = image.getSize();
+  // 夹进图像边界:窗口探出屏幕时只取可见部分,宽度骤变会让拼接层判 0 后自然收尾
+  const x = Math.max(
+    0,
+    Math.min(Math.round((target.bounds.x - display.bounds.x) * scale), size.width - 1),
+  );
+  const y = Math.max(
+    0,
+    Math.min(Math.round((target.bounds.y - display.bounds.y) * scale), size.height - 1),
+  );
+  const width = Math.min(Math.round(target.bounds.width * scale), size.width - x);
+  const height = Math.min(Math.round(target.bounds.height * scale), size.height - y);
+  if (width <= 0 || height <= 0) throw new Error('目标窗口不在屏幕内');
+  const bitmap = image.crop({ x, y, width, height }).toBitmap();
+  return {
+    data: new Uint8Array(bitmap.buffer, bitmap.byteOffset, bitmap.byteLength),
+    width,
+    height,
+  };
+}
+
+/** 拼接画布编码 PNG:画布就是 getBitmap 同款 BGRA 原始字节,可直接交给 nativeImage */
+async function saveScrollCanvas(state: StitchState): Promise<string> {
+  const dir = await captureDir();
+  const path = join(dir, `scroll-${Date.now()}.png`);
+  const buffer = Buffer.from(state.data.buffer, state.data.byteOffset, state.data.byteLength);
+  const image = nativeImage.createFromBuffer(buffer, {
+    width: state.width,
+    height: state.height,
+    scaleFactor: 1,
+  });
+  if (image.isEmpty()) throw new Error('拼接画布为空');
+  await writeFile(path, image.toPNG());
+  return path;
+}
+
+/** 目标进程是否还活着;EPERM 说明进程在,只是不归我们管 */
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+const scrollCapture = new ScrollController({
+  surface: createScrollSurface({
+    shield,
+    log: (message) => console.error(`[snapmate] ${message}`),
+  }),
+  shield,
+  pick: () => windowCapture.pickWindow('scroll'),
+  cancelPick: () => windowCapture.cancelPick(),
+  activate: activateWindow,
+  workArea: workAreaOf,
+  // 控制条是非激活面板,收不到键盘;待命/错误面板显示期间用全局 Esc 兑现「取消(Esc)」
+  escape: (active) => {
+    if (active) {
+      const ok = globalShortcut.register('Escape', () => void scrollCapture.action('cancel'));
+      if (!ok) console.error('[snapmate] Esc 热键注册失败,滚动截图控制条只能用按钮取消');
+    } else {
+      globalShortcut.unregister('Escape');
+    }
+  },
+  isAlive,
+  boundsOf: currentWindowBounds,
+  capture: captureScrollFrame,
+  save: saveScrollCanvas,
+  onFinished: async (path, displayId) => {
+    const saved = history.add(path, 'scroll');
+    await deliver(saved, displayId);
+  },
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   log: (message) => console.error(`[snapmate] ${message}`),
 });
 
@@ -413,6 +524,27 @@ async function runWindowCapture(): Promise<void> {
   }
 }
 
+/** 滚动截图:选窗 → 目标回到前台 → 控制条待命 → 自动滚动逐帧拼接 → 交付 */
+function runScrollCapture(): void {
+  void (async () => {
+    // 错误态的控制条还占着屏幕,也算进行中;并进来会拆掉它的挡板
+    if (overlayManager.active || windowCapture.active || scrollCapture.active) return;
+    void hud.hide();
+    // 不记/还原前台:目标窗口是流程刻意激活的,结束后它该继续留在前台
+    const granted = isTest ? screenAccessProbe() : await requestScreenAccess();
+    if (!granted) {
+      console.error('[snapmate] 无屏幕录制权限,取消滚动截图');
+      if (!isTest) await warnNoScreenAccess();
+      return;
+    }
+    try {
+      await scrollCapture.start();
+    } catch (err) {
+      console.error('[snapmate] 滚动截图失败:', err);
+    }
+  })();
+}
+
 app.setName(APP_NAME);
 
 app.whenReady().then(() => {
@@ -428,6 +560,7 @@ app.whenReady().then(() => {
   createTray({
     regionCapture: () => void runRegionCapture(),
     windowCapture: () => void runWindowCapture(),
+    scrollCapture: runScrollCapture,
     fullscreenCapture: captureFullscreenToEditor,
     regionRecording: () => void runRegionRecording(),
     stopRecording: () => void stopRecording(),
@@ -442,6 +575,7 @@ app.whenReady().then(() => {
   registerShortcuts({
     regionCapture: () => void runRegionCapture(),
     windowCapture: () => void runWindowCapture(),
+    scrollCapture: runScrollCapture,
     regionRecording: () => void runRegionRecording(),
   });
   registerIpc({
@@ -459,16 +593,23 @@ app.whenReady().then(() => {
       runRegionCapture: () => void runRegionCapture(),
       captureFullscreenToEditor: () => void captureFullscreenToEditor(),
       runWindowCapture: () => void runWindowCapture(),
+      runScrollCapture: () => runScrollCapture(),
+      scrollState: () => scrollCapture.progress,
+      scrollArm: (target: ScrollTarget) => scrollCapture.arm(target),
+      scrollAction: (action: ScrollAction) => scrollCapture.action(action),
+      scrollCancel: () => scrollCapture.cancel(),
       openHistory: () => openHistory(),
       openSettings: () => void openSettingsWindow(),
       getSettings: () => settings.get(),
       setSettings: (patch: unknown) => settings.update(patch),
       pinLastCapture: () => pinLastCapture(),
       screenAccessGranted: () => screenAccessProbe(),
-      // HUD 窗口常驻(预热),不计入内容窗口数;e2e 用它断言选区/贴图清理干净
+      // HUD/滚动控制条常驻(预热),不计入内容窗口数;e2e 用它断言选区/贴图清理干净
       mainWindowCount: () =>
         BrowserWindow.getAllWindows().filter(
-          (item) => !item.webContents.getURL().includes('/renderer/hud/'),
+          (item) =>
+            !item.webContents.getURL().includes('/renderer/hud/') &&
+            !item.webContents.getURL().includes('/renderer/scroll/'),
         ).length,
       mainErrors: () => [...mainErrors],
       pinStates: () => pins.states(),
@@ -530,6 +671,7 @@ app.on('will-quit', () => {
     console.error('[snapmate] 注销全局热键失败:', err);
   }
   hud.dispose();
+  scrollCapture.dispose();
   shield?.dispose();
 });
 app.on('window-all-closed', () => {

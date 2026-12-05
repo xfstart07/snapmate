@@ -9,6 +9,9 @@ const bridge: PickerBridge = {
   confirm: (payload, png) => {
     ipcRenderer.send('picker:confirm', payload, png);
   },
+  confirmWindow: (entry) => {
+    ipcRenderer.send('picker:confirm-window', entry);
+  },
   cancel: () => ipcRenderer.send('picker:cancel'),
 };
 

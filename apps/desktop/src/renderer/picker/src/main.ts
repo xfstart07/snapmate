@@ -1,4 +1,4 @@
-import type { PickerBridge, PickerPayload, Rect, ShotInfo } from '@snapmate/shared';
+import type { PickerBridge, PickerPayload, Rect, ShotInfo, WindowEntry } from '@snapmate/shared';
 
 declare global {
   interface Window {
@@ -6,10 +6,18 @@ declare global {
   }
 }
 
+// 同一份 picker 两用:滚动截图只要窗口元数据,不需要裁剪 PNG
+const scrollMode = new URLSearchParams(location.search).get('mode') === 'scroll';
 const picker = window.snapmatePicker;
 const grid = document.querySelector<HTMLDivElement>('#grid')!;
 const empty = document.querySelector<HTMLDivElement>('#empty')!;
 const hint = document.querySelector<HTMLElement>('#hint')!;
+
+if (scrollMode) {
+  document.title = '滚动截图';
+  document.querySelector('h1')!.textContent = '选择要滚动截取的窗口';
+  empty.textContent = '没有找到可滚动截取的窗口';
+}
 
 let payload: PickerPayload | null = null;
 const shots = new Map<number, { info: ShotInfo; img: HTMLImageElement }>();
@@ -88,7 +96,12 @@ function render(next: PickerPayload): void {
   }
 }
 
-async function choose(entry: { bounds: Rect; displayId: number }): Promise<void> {
+async function choose(entry: WindowEntry): Promise<void> {
+  // 滚动截图只需要 pid/bounds/displayId;不裁剪 PNG,也就不依赖缩略图是否加载成功
+  if (scrollMode) {
+    picker.confirmWindow(entry);
+    return;
+  }
   const shot = shots.get(entry.displayId);
   if (!shot || !payload) {
     picker.cancel();
@@ -107,14 +120,13 @@ async function choose(entry: { bounds: Rect; displayId: number }): Promise<void>
     return;
   }
   const png = new Uint8Array(await blob.arrayBuffer());
-  picker.confirm(
-    { displayId: entry.displayId, rect: entry.bounds },
-    png,
-  );
+  picker.confirm({ displayId: entry.displayId, rect: entry.bounds, pid: entry.pid }, png);
 }
 
 picker.onPayload((next) => {
-  hint.textContent = `${next.windows.length} 个窗口 · Esc 取消`;
+  hint.textContent = scrollMode
+    ? `${next.windows.length} 个窗口 · 选中后开始自动滚动`
+    : `${next.windows.length} 个窗口 · Esc 取消`;
   void Promise.all(next.shots.map(loadShot)).then(() => render(next));
 });
 picker.ready();

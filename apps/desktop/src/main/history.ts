@@ -15,7 +15,14 @@ import { pngSize } from './png';
 import type { CaptureSource, HistoryEntry } from '@snapmate/shared';
 
 const NAME_RE = /^([a-z]+)-(\d+)\.png$/;
-const SOURCES: ReadonlyArray<CaptureSource> = ['region', 'fullscreen', 'window', 'merge', 'import'];
+const SOURCES: ReadonlyArray<CaptureSource> = [
+  'region',
+  'fullscreen',
+  'window',
+  'merge',
+  'import',
+  'scroll',
+];
 const THUMB_EDGE = 480;
 
 /**

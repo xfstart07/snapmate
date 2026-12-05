@@ -4,6 +4,7 @@ import { APP_NAME } from '@snapmate/shared';
 export interface TrayHandlers {
   regionCapture: () => void;
   windowCapture: () => void;
+  scrollCapture: () => void;
   fullscreenCapture: () => void;
   regionRecording: () => void;
   stopRecording: () => void;
@@ -25,6 +26,7 @@ export function createTray(h: TrayHandlers): Tray {
     Menu.buildFromTemplate([
       { label: '区域截图 Cmd+Shift+A', click: h.regionCapture },
       { label: '窗口截图 Cmd+Shift+W', click: h.windowCapture },
+      { label: '滚动截图… Cmd+Shift+S', click: h.scrollCapture },
       { label: '捕获屏幕(全屏)', click: h.fullscreenCapture },
       { type: 'separator' },
       { label: '录制区域… Cmd+Shift+5', click: h.regionRecording },

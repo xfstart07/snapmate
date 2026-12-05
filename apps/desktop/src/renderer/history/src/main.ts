@@ -22,7 +22,7 @@ const searchClear = document.querySelector<HTMLButtonElement>('#search-clear')!;
 const dropZone = document.querySelector<HTMLDivElement>('#dropZone')!;
 const clearAll = document.querySelector<HTMLButtonElement>('#clearAll')!;
 
-const ORDER: CaptureSource[] = ['region', 'window', 'fullscreen', 'merge', 'import'];
+const ORDER: CaptureSource[] = ['region', 'window', 'scroll', 'fullscreen', 'merge', 'import'];
 
 let entries: HistoryEntry[] = []; // 当前视图(搜索后的结果)
 let filter: Filter = 'all';

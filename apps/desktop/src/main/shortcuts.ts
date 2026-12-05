@@ -5,6 +5,7 @@ const HOTKEYS: Array<{ accel: string; run: () => void }> = [];
 export interface ShortcutHandlers {
   regionCapture: () => void;
   windowCapture: () => void;
+  scrollCapture: () => void;
   regionRecording: () => void;
 }
 
@@ -12,6 +13,7 @@ export function registerShortcuts(h: ShortcutHandlers): void {
   HOTKEYS.push(
     { accel: 'CommandOrControl+Shift+A', run: h.regionCapture },
     { accel: 'CommandOrControl+Shift+W', run: h.windowCapture },
+    { accel: 'CommandOrControl+Shift+S', run: h.scrollCapture },
     // CleanShot 的录屏热键
     { accel: 'CommandOrControl+Shift+5', run: h.regionRecording },
   );

@@ -1,0 +1,132 @@
+/* 滚动截图控制条:窗口本身只有条状面板,留 6px 给阴影 */
+body {
+  background: transparent;
+}
+
+.bar {
+  position: absolute;
+  inset: 6px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px 0 12px;
+  border-radius: 12px;
+  opacity: 1;
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+.bar.out {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.glyph {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.glyph svg {
+  width: 17px;
+  height: 17px;
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.text b {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.text span {
+  font-size: 11px;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* 文字按钮:控制条里按钮少,用带文字的比一排图标更好认 */
+/* .tb 默认是 grid(图标居中);带文字的按钮改成 flex 横排 */
+.bar .tb[data-action='start'],
+.bar .tb[data-action='stop'] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  height: 30px;
+  padding: 0 12px;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.bar .tb[data-action='start'] {
+  background: linear-gradient(180deg, #5aa2ff, #3e8df6);
+  color: #fff;
+  box-shadow: 0 2px 12px rgba(77, 159, 255, 0.35);
+}
+.bar .tb[data-action='start']:hover {
+  background: linear-gradient(180deg, #6aaeff, #4d9fff);
+}
+.bar .tb[data-action='stop'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.bar .tb[data-action='stop']:hover {
+  background: rgba(77, 159, 255, 0.24);
+}
+.bar .tb.danger:hover {
+  background: rgba(255, 69, 58, 0.16);
+  color: var(--danger);
+}
+
+.spin {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.bar[data-state='error'] .glyph {
+  background: rgba(255, 69, 58, 0.14);
+  color: var(--danger);
+}
+.bar[data-state='error'] .text span {
+  color: #ff8b84;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    transition: none;
+  }
+  .spin {
+    animation-duration: 2s;
+  }
+}
