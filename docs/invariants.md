@@ -67,7 +67,7 @@
 
 - 选区与 HUD 都使用非激活 `panel` 窗口 + 原生挡板转发鼠标;真实点击不能让应用变为前台。
 - 只有截图开始前本应用就在前台时,才在 HUD 结束后还回焦点;用户主动切走的应用不能被抢回来。
-- 同一时刻只有一条截图流程:选区进行中,全屏/窗口截图入口直接忽略。
+- 同一时刻只有一条截图流程:选区/窗口选择/滚动截图进行中,其余截图入口直接忽略。
 - **强制点**:`overlay.ts` / `hudWindow.ts` 的 panel 窗口;`index.ts` 的 `rememberCaptureFocus/restoreFocusAfterHud` 与 `overlayManager.active` 守卫。
 - **证明**:`e2e/focus.spec.ts`、`e2e/hud.spec.ts`、真机脚本 `verify-c.mjs`(Canary 应用作为前台,真实 CGEvent 点击/拖出)。
 
@@ -96,3 +96,12 @@
 - `dispose()` 清定时器、取消订阅、撤挡板;窗口关闭释放单例与监听。
 - **强制点**:`shield.ts` 的 `killTransport`;`hud.ts` 的 `dispose`;`index.ts` 的 `will-quit`。
 - **证明**:`shield.test.ts`、`hud.test.ts`、e2e 收尾断言(窗口数、`mainErrors` 为空)。
+
+## 13. 滚动拼接只追加真实新内容
+
+- 重叠取「分数最低」的候选,而不是第一个达标的:周期内容(等宽行/交替底色)在错位候选上也能凑出低平均差,先到先得会选中假重叠(真机实测 640px 步长只追加 28px)。
+- 匹配忽略顶部 15%(粘性表头)与右缘 5%(滚动条滑块每帧都在动,且与内容无关)。
+- 画布高度单调不减;`appended ∈ [0, frame.height - minO]`;触顶(30000px)后 `appended = 0`;原样重投同一帧 `appended = 0`。
+- 滚动截图是模态流程:控制条不入镜(窗口内容保护)、不抢前台(非激活 panel + 挡板),离开待命/错误态必须交还全局 Esc 与挡板。
+- **强制点**:`stitch.ts` 的 `overlapScore/stitchAppend`;`scrollCapture.ts` 的 `ScrollController`;`scrollPanelWindow.ts` 的 `setContentProtection(true)`;`index.ts` 各截图入口的 `scrollCapture.active` 守卫。
+- **证明**:`stitch.test.ts`(周期行内容回归 + 属性测试、滚动条移动、触顶/幂等)、`scrollCapture.test.ts`(17 条状态机)、`e2e/scroll.spec.ts`(独立目标应用 + 真实 CGEvent,OCR 行号 0→119 单调无重复;滚轮符号翻转会让用例变红)。
