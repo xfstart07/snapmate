@@ -1,7 +1,8 @@
 import { expect, test as base, type ElectronApplication, type Page } from '@playwright/test';
 import { _electron as electron } from 'playwright';
 import path from 'node:path';
-import type { Settings } from '@snapmate/shared';
+import type { HudAction, Settings } from '@snapmate/shared';
+import type { HudState } from '../src/main/hud';
 import type { PostedEvent } from '../src/main/shieldProtocol';
 
 /**
@@ -66,6 +67,17 @@ export interface TestHook {
     x: number,
     y: number,
   ): Promise<{ ok: boolean; down: boolean; up: boolean } | null>;
+  /** 速览 HUD 是否在展示 */
+  hudVisible(): boolean;
+  hudState(): HudState['kind'];
+  /** 当前 HUD 的截图路径与缩略图 CSS 尺寸;隐藏时为 null */
+  hudPayload(): { path: string; width: number; height: number } | null;
+  /** 最近一次缩略图拖出交给系统拖拽的文件路径 */
+  hudDragLog(): string[];
+  /** 走与页面点击同一条动作入口 */
+  hudAction(action: HudAction): Promise<void>;
+  /** 应用是否为活跃应用(app.isActive) */
+  appActive(): boolean;
   /** 窗口服务器层面的前台应用(lsappinfo front) */
   frontApp(): Promise<{ pid: number | null; name: string | null }>;
   /** 让出前台且不聚焦任何窗口(app.hide 后 app.show) */
@@ -158,6 +170,15 @@ export function hook<K extends keyof TestHook>(
   ) as Promise<ReturnType<TestHook[K]>>;
 }
 
+/**
+ * 显式声明"这次截图要进编辑器":默认值改成速览 HUD 后,
+ * 所有断言编辑器的用例都靠它把行为写明白,而不是依赖旧的默认值。
+ */
+export async function useEditorDelivery(app: ElectronApplication): Promise<void> {
+  await editorPage(app);
+  await hook(app, 'setSettings', { afterCapture: 'editor' });
+}
+
 /** 没有屏幕录制权限就显式跳过,不静默 */
 export async function skipWithoutScreenAccess(app: ElectronApplication): Promise<void> {
   const granted = await hook(app, 'screenAccessGranted');
@@ -215,6 +236,7 @@ export async function dragRegion(
 /** 启动 → 权限检查 → 截一张区域图 → 编辑器就绪 */
 export async function editorWithRegionCapture(app: ElectronApplication): Promise<Page> {
   const editor = await editorPage(app);
+  await useEditorDelivery(app);
   await skipWithoutScreenAccess(app);
   await dragRegion(app);
   await waitForEditorDoc(editor);

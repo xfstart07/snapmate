@@ -1,8 +1,16 @@
 import { expect, test } from './harness';
-import { canvasSize, editorPage, hook, skipWithoutScreenAccess, waitForEditorDoc } from './harness';
+import {
+  canvasSize,
+  editorPage,
+  hook,
+  skipWithoutScreenAccess,
+  useEditorDelivery,
+  waitForEditorDoc,
+} from './harness';
 
 async function openPicker(app: Awaited<typeof app>) {
   const editor = await editorPage(app);
+  await useEditorDelivery(app);
   await skipWithoutScreenAccess(app);
   await hook(app, 'runWindowCapture');
   const picker = await app.waitForEvent('window');

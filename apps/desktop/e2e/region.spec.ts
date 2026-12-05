@@ -5,11 +5,13 @@ import {
   expectClipboardPng,
   hook,
   skipWithoutScreenAccess,
+  useEditorDelivery,
   waitForEditorDoc,
 } from './harness';
 
 test('区域截图:拖选 → 编辑器打开裁剪结果', async ({ app }) => {
   const editor = await editorPage(app);
+  await useEditorDelivery(app);
   await skipWithoutScreenAccess(app);
 
   await hook(app, 'runRegionCapture');
@@ -34,6 +36,7 @@ test('区域截图:拖选 → 编辑器打开裁剪结果', async ({ app }) => {
 
 test('全屏截图:触发 → 编辑器收到整屏图', async ({ app }) => {
   const editor = await editorPage(app);
+  await useEditorDelivery(app);
   await skipWithoutScreenAccess(app);
 
   await hook(app, 'captureFullscreenToEditor');
@@ -46,6 +49,7 @@ test('全屏截图:触发 → 编辑器收到整屏图', async ({ app }) => {
 
 test('区域截图:Esc 取消 → 编辑器不收到新图', async ({ app }) => {
   const editor = await editorPage(app);
+  await useEditorDelivery(app);
   await skipWithoutScreenAccess(app);
 
   await hook(app, 'runRegionCapture');

@@ -25,6 +25,12 @@ interface WinlistRaw {
   height: number;
 }
 
+/** 截图结果:PNG 与窗口所在显示器(HUD 要放在那块屏幕的右下角) */
+export interface WindowShot {
+  png: Uint8Array;
+  displayId: number;
+}
+
 /**
  * 窗口截图(在这版 macOS 上唯一稳定的全链路):
  * 1. `screencapture -x` 一次捕获全部显示器(已验证可靠)
@@ -34,7 +40,7 @@ interface WinlistRaw {
  */
 export class WindowCaptureManager {
   private picker?: BrowserWindow;
-  private pending?: (png: Uint8Array | null) => void;
+  private pending?: (shot: WindowShot | null) => void;
   private shots: ShotInfo[] = [];
 
   constructor() {
@@ -50,7 +56,7 @@ export class WindowCaptureManager {
           this.settle(null);
           return;
         }
-        this.settle(png);
+        this.settle({ png, displayId: payload.displayId });
       },
     );
     ipcMain.on('picker:cancel', (event) => {
@@ -64,25 +70,25 @@ export class WindowCaptureManager {
     return this.picker !== undefined || this.pending !== undefined;
   }
 
-  async start(): Promise<Uint8Array | null> {
+  async start(): Promise<WindowShot | null> {
     if (this.active) return null;
     if (!existsSync(WINLIST_BIN)) {
       throw new Error(
         '原生助手 winlist 未编译;请先运行 pnpm native:build(需要 Xcode CLT)',
       );
     }
-    return new Promise<Uint8Array | null>((resolve) => {
+    return new Promise<WindowShot | null>((resolve) => {
       this.pending = resolve;
       void this.begin();
     });
   }
 
-  private settle(png: Uint8Array | null): void {
+  private settle(shot: WindowShot | null): void {
     const resolve = this.pending;
     this.pending = undefined;
     this.shots = [];
     this.closePicker();
-    resolve?.(png);
+    resolve?.(shot);
   }
 
   private closePicker(): void {

@@ -1,5 +1,12 @@
 import { expect, test, type ElectronApplication, type Page } from './harness';
-import { canvasSize, editorPage, hook, skipWithoutScreenAccess, waitForEditorDoc } from './harness';
+import {
+  canvasSize,
+  editorPage,
+  hook,
+  skipWithoutScreenAccess,
+  useEditorDelivery,
+  waitForEditorDoc,
+} from './harness';
 
 /**
  * 挡板用例的共同前提:屏幕录制权限(overlay 才起得来)+ 挡板助手可用。
@@ -32,6 +39,7 @@ function line(event: Record<string, unknown>, tag: string): string {
 
 test('挡板转发:注入事件完成选区 → 编辑器拿到图;右键取消', async ({ app }) => {
   const editor = await editorPage(app);
+  await useEditorDelivery(app);
   await requireShield(app);
 
   // --- 拖选:事件全部走挡板的解析分发路径,不经过 Playwright 的页面鼠标 ---
@@ -88,6 +96,7 @@ test('挡板转发:注入事件完成选区 → 编辑器拿到图;右键取消'
 
 test('真实鼠标:拖选期间前台应用不变;松开后编辑器拿到图', async ({ app }) => {
   const editor = await editorPage(app);
+  await useEditorDelivery(app);
   await skipWithoutScreenAccess(app);
 
   const me = await app.evaluate(() => process.pid);

@@ -10,6 +10,7 @@ import {
   expectClipboardPng,
   hook,
   skipWithoutScreenAccess,
+  useEditorDelivery,
   type EditorHook,
 } from './harness';
 
@@ -21,6 +22,7 @@ interface HistoryHook {
 /** 截 n 张区域图(每次拖选位置略偏移,保证画面不同) */
 async function captureTimes(app: Awaited<typeof app>, n: number): Promise<void> {
   const editor = await editorPage(app);
+  await useEditorDelivery(app);
   await skipWithoutScreenAccess(app);
   for (let i = 0; i < n; i += 1) {
     const previous = i === 0 ? '' : (await editorDoc(editor))?.imageKey;

@@ -1,14 +1,16 @@
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, clipboard, nativeImage, screen } from 'electron';
 import { execFile } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { APP_NAME, type RecordingResult } from '@snapmate/shared';
+import { APP_NAME, type HudAction, type RecordingResult } from '@snapmate/shared';
 import { captureDir, captureTo } from './capture';
 import { copyFileToClipboard, saveFileAs } from './export';
 import { HistoryStore } from './history';
+import { HudManager } from './hud';
+import { createHudSurface } from './hudWindow';
 import { OcrService } from './ocr';
 import { dragLog, registerIpc, searchHistory } from './ipc';
 import { OverlayManager } from './overlay';
@@ -78,6 +80,66 @@ const pins = new PinManager({
   saveAs: (win, path) => saveFileAs(win, path),
 });
 
+const HUD_THUMB_MAX = { width: 296, height: 186 } as const;
+
+/**
+ * 缩略图:截屏文件是物理像素,按截图所在显示器的缩放换算成 CSS 尺寸;
+ * 最长边不超过 296×186 且不放大。PNG 最多按 2x 编码(≤592×372)交给页面。
+ */
+function hudThumbnail(
+  path: string,
+  displayId: number,
+): { png: string; width: number; height: number } {
+  const image = nativeImage.createFromPath(path);
+  if (image.isEmpty()) throw new Error('无法读取截图');
+  const pixel = image.getSize();
+  const display =
+    screen.getAllDisplays().find((item) => item.id === displayId) ?? screen.getPrimaryDisplay();
+  const scale = display.scaleFactor > 0 ? display.scaleFactor : 1;
+  const logicalWidth = pixel.width / scale;
+  const logicalHeight = pixel.height / scale;
+  const fit = Math.min(
+    1,
+    HUD_THUMB_MAX.width / logicalWidth,
+    HUD_THUMB_MAX.height / logicalHeight,
+  );
+  const width = Math.max(1, Math.round(logicalWidth * fit));
+  const height = Math.max(1, Math.round(logicalHeight * fit));
+  const outScale = Math.min(1, (width * 2) / pixel.width, (height * 2) / pixel.height);
+  const encoded =
+    outScale < 1
+      ? image.resize({ width: Math.max(1, Math.round(pixel.width * outScale)), quality: 'good' })
+      : image;
+  return { png: encoded.toDataURL(), width, height };
+}
+
+const hud = new HudManager({
+  settings,
+  surface: createHudSurface({
+    shield,
+    log: (message) => console.error(`[snapmate] ${message}`),
+  }),
+  shield,
+  thumbnail: hudThumbnail,
+  workArea: (displayId) => {
+    const display =
+      screen.getAllDisplays().find((item) => item.id === displayId) ?? screen.getPrimaryDisplay();
+    return display.workArea;
+  },
+  actions: {
+    copy: copyFileToClipboard,
+    save: (path) => saveFileAs(null, path),
+    pin: async (path) => {
+      await pins.pin(path);
+    },
+    edit: (path) => showInEditor(path),
+    ocr: (path) => ocr.recognize(path),
+    copyText: (text) => clipboard.writeText(text),
+    settings: () => void openSettingsWindow(),
+  },
+  log: (message) => console.error(`[snapmate] ${message}`),
+});
+
 // Electron 对主进程未捕获异常的默认处理是弹模态错误框:事件循环被阻塞,
 // 截图/热键全部卡死。改为记录 + 打日志让应用继续可用;e2e 结束时断言此列表为空。
 const mainErrors: string[] = [];
@@ -144,6 +206,49 @@ function showInEditor(path: string): void {
   // 历史页若开着,同步刷新(同一个事件名,两种视图各自响应)
   if (historyWindow && !historyWindow.isDestroyed()) {
     historyWindow.webContents.send('capture:image', path);
+  }
+}
+
+/**
+ * 截图开始前前台是本应用的哪个窗口。HUD 的非激活 panel 出现时 AppKit 可能让应用失活;
+ * 只有本来就是我们在前台时才还回去,用户主动切走的应用不能被抢回来。
+ */
+let focusBeforeCapture: BrowserWindow | null = null;
+let appWasActiveBeforeCapture = false;
+function rememberCaptureFocus(): void {
+  focusBeforeCapture = BrowserWindow.getFocusedWindow();
+  appWasActiveBeforeCapture = app.isActive();
+}
+function restoreFocusAfterHud(): void {
+  const wasActive = appWasActiveBeforeCapture;
+  const win = focusBeforeCapture ?? (wasActive ? editorWindow : null);
+  focusBeforeCapture = null;
+  appWasActiveBeforeCapture = false;
+  if (!win && !wasActive) return;
+  if (win && !win.isDestroyed()) {
+    win.show();
+    win.focus();
+  }
+  // 实测:仅 win.focus() 不足以让 lsappinfo 的前台从别的应用切回来(应用自己仍以为 active),
+  // 截图前本来就在前台时才补一次应用级聚焦。
+  if (process.platform === 'darwin' && wasActive) {
+    app.focus({ steal: true });
+    if (win && !win.isDestroyed()) win.focus();
+  }
+}
+
+/** 截图后的唯一去向:速览 HUD,或用户明确选择的编辑器 */
+async function deliver(path: string, displayId: number): Promise<void> {
+  if (settings.get().afterCapture !== 'hud') {
+    focusBeforeCapture = null;
+    appWasActiveBeforeCapture = false;
+    showInEditor(path);
+    return;
+  }
+  try {
+    await hud.show(path, displayId);
+  } finally {
+    restoreFocusAfterHud();
   }
 }
 
@@ -232,8 +337,10 @@ function pinLastCapture(): void {
   void pins.pin(last.path);
 }
 
+// 历史名字保留:托盘与 e2e 钩子都叫它,行为已由 deliver() 按设置决定去向
 function captureFullscreenToEditor(): void {
   void (async () => {
+    rememberCaptureFocus();
     if (!(await requestScreenAccess())) {
       console.error('[snapmate] 无屏幕录制权限,取消全屏截屏');
       await warnNoScreenAccess();
@@ -243,7 +350,7 @@ function captureFullscreenToEditor(): void {
       const dir = await captureDir();
       const tmp = await captureTo(join(dir, `shot-${Date.now()}.png`));
       const path = history.add(tmp, 'fullscreen');
-      showInEditor(path);
+      await deliver(path, screen.getPrimaryDisplay().id);
     } catch (err) {
       console.error('[snapmate] 全屏截屏失败:', err);
     }
@@ -252,6 +359,7 @@ function captureFullscreenToEditor(): void {
 
 /** 区域截图:overlay 拖选 → 裁剪字节落盘 → 编辑器 */
 async function runRegionCapture(): Promise<void> {
+  rememberCaptureFocus();
   // 测试环境静默探测,不弹权限框(由 e2e 决定跳过)
   const granted = isTest ? screenAccessProbe() : await requestScreenAccess();
   if (!granted) {
@@ -266,7 +374,7 @@ async function runRegionCapture(): Promise<void> {
     const tmp = join(dir, `snap-${Date.now()}.png`);
     await writeFile(tmp, outcome.png);
     const path = history.add(tmp, 'region');
-    showInEditor(path);
+    await deliver(path, outcome.displayId);
   } catch (err) {
     console.error('[snapmate] 区域截屏失败:', err);
   }
@@ -274,6 +382,7 @@ async function runRegionCapture(): Promise<void> {
 
 /** 窗口截图:picker 选窗口 → 整屏裁剪 → 编辑器 */
 async function runWindowCapture(): Promise<void> {
+  rememberCaptureFocus();
   const granted = isTest ? screenAccessProbe() : await requestScreenAccess();
   if (!granted) {
     console.error('[snapmate] 无屏幕录制权限,取消窗口截图');
@@ -281,13 +390,13 @@ async function runWindowCapture(): Promise<void> {
     return;
   }
   try {
-    const png = await windowCapture.start();
-    if (!png) return; // 取消或无窗口
+    const shot = await windowCapture.start();
+    if (!shot) return; // 取消或无窗口
     const dir = await captureDir();
     const tmp = join(dir, `win-${Date.now()}.png`);
-    await writeFile(tmp, png);
+    await writeFile(tmp, shot.png);
     const path = history.add(tmp, 'window');
-    showInEditor(path);
+    await deliver(path, shot.displayId);
   } catch (err) {
     console.error('[snapmate] 窗口截图失败:', err);
   }
@@ -371,6 +480,12 @@ app.whenReady().then(() => {
       shieldAxTrusted: () => (shield ? shield.axTrusted() : Promise.resolve(null)),
       shieldClickSelfTest: (tag: string, x: number, y: number) =>
         shield ? shield.selfTest(tag, x, y) : Promise.resolve(null),
+      hudVisible: () => hud.visible,
+      hudState: () => hud.kind,
+      hudPayload: () => hud.payloadInfo(),
+      hudDragLog: () => hud.dragLog(),
+      hudAction: (action: HudAction) => hud.action(action),
+      appActive: () => app.isActive(),
       frontApp: () => frontApplication(),
       resignActive: async () => {
         // hide 让出前台;show 只把窗口放回来而不聚焦。hide 到前台切换完成有几十毫秒
@@ -396,6 +511,7 @@ app.on('will-quit', () => {
   } catch (err) {
     console.error('[snapmate] 注销全局热键失败:', err);
   }
+  hud.dispose();
   shield?.dispose();
 });
 app.on('window-all-closed', () => {
