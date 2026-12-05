@@ -28,6 +28,7 @@ export default defineConfig({
           overlay: resolve('src/renderer/overlay/index.html'),
           picker: resolve('src/renderer/picker/index.html'),
           history: resolve('src/renderer/history/index.html'),
+          settings: resolve('src/renderer/settings/index.html'),
           pin: resolve('src/renderer/pin/index.html'),
           recorder: resolve('src/renderer/recorder/index.html'),
           recording: resolve('src/renderer/recording/index.html'),

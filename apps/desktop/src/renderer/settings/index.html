@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'"
+    />
+    <title>SnapMate 设置</title>
+    <link rel="stylesheet" href="../shared/kit.css" />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <main class="content">
+      <section class="card">
+        <div class="row">
+          <div class="txt">
+            <b>历史记录保留</b>
+            <p>超过期限的截图与录屏会自动从历史中移除,已贴到屏幕的不受影响。</p>
+          </div>
+          <div id="history-days" class="seg" role="radiogroup" aria-label="历史记录保留"></div>
+        </div>
+      </section>
+      <p class="foot">更改立即生效。</p>
+      <p id="error" class="error" role="alert" hidden></p>
+    </main>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
