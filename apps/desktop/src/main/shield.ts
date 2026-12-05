@@ -201,11 +201,6 @@ export class Shield {
     return ok;
   }
 
-  async setCursor(name: ShieldCursor): Promise<boolean> {
-    const reply = await this.request((id) => JSON.stringify({ id, cmd: 'cursor', name }));
-    return reply?.ok === true;
-  }
-
   /** 设置原生拖拽区域(全局点坐标);cover 重建面板后区域清空,需要重新设置 */
   async setDragZones(zones: ShieldDragZone[]): Promise<boolean> {
     const reply = await this.request((id) => JSON.stringify({ id, cmd: 'drag', zones }));

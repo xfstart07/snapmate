@@ -16,7 +16,8 @@ import type { HistoryStore } from './history';
 import type { OcrService } from './ocr';
 import type { PinManager } from './pin';
 import type { SettingsStore } from './settings';
-import { matchesAll, parseQuery, snippetOf } from './textSearch';
+import { foldQuery, matchesFolded, parseQuery, snippetOf } from './textSearch';
+import { foldSearchText } from '@snapmate/shared';
 
 export interface IpcDeps {
   history: HistoryStore;
@@ -36,16 +37,32 @@ const drags: string[] = [];
  * 只命中已索引的条目;还没索引的顺手排进后台队列,结果随 ocr:indexed 推送补上。
  * 启动只预热最近 50 张,更老的靠这里按需补。
  */
+/** 归一后的文本按 id 缓存:每次按键重新 fold 2000 条是另一笔肉眼可见的开销 */
+const foldedTexts = new Map<string, { text: string; folded: string }>();
+
 export function searchHistory(history: HistoryStore, ocr: OcrService, q: string): HistoryHit[] {
   const tokens = parseQuery(q);
   const entries = history.listWithThumbs();
   if (tokens.length === 0) return entries;
+  const needles = foldQuery(tokens);
   const hits: HistoryHit[] = [];
   for (const entry of entries) {
     const text = ocr.cachedText(entry.id);
-    if (text === null) ocr.enqueue(entry.id, entry.path);
-    else if (matchesAll(text, tokens)) hits.push({ ...entry, snippet: snippetOf(text, tokens) });
+    if (text === null) {
+      ocr.enqueue(entry.id, entry.path);
+      continue;
+    }
+    let folded = foldedTexts.get(entry.id);
+    if (!folded || folded.text !== text) {
+      folded = { text, folded: foldSearchText(text) };
+      foldedTexts.set(entry.id, folded);
+    }
+    if (matchesFolded(folded.folded, needles)) {
+      hits.push({ ...entry, snippet: snippetOf(text, tokens) });
+    }
   }
+  // 历史清空/大量删除后别让缓存无限长大
+  if (foldedTexts.size > Math.max(4000, entries.length * 2)) foldedTexts.clear();
   return hits;
 }
 

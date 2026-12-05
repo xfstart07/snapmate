@@ -27,6 +27,13 @@ export class HistoryStore {
   private dir = '';
   private thumbDir = '';
   private lastTs = 0;
+  /**
+   * 目录扫描结果缓存。列表在历史页每次刷新、搜索每次按键都会调用;
+   * 2000 条时逐张 open+read 要 30ms,缓存后是一次目录 stat + 数组拷贝。
+   * 目录 mtime/size 变化(外部增删文件)时自动失效,应用内的增删也显式失效。
+   */
+  private cache: HistoryEntry[] | null = null;
+  private cacheStamp = '';
   /** false = 直接删。e2e 用它:测试截图不该进用户的废纸篓 */
   private trash: boolean;
 
@@ -76,6 +83,7 @@ export class HistoryStore {
     } catch {
       // 缩略图失败不影响主流程,列表时会再试
     }
+    this.invalidate();
     const size = pngSize(dest);
     if (size) {
       for (const fn of this.added) {
@@ -85,8 +93,28 @@ export class HistoryStore {
     return dest;
   }
 
+  private invalidate(): void {
+    this.cache = null;
+    this.cacheStamp = '';
+  }
+
+  /** 目录的版本戳:外部增删文件会改 mtime/size,缓存据此失效 */
+  private dirStamp(dir: string): string {
+    try {
+      const stat = statSync(dir);
+      return `${stat.mtimeMs}:${stat.size}`;
+    } catch {
+      return 'missing';
+    }
+  }
+
   list(): HistoryEntry[] {
     const { dir, thumbs } = this.ensureDirs();
+    const stamp = this.dirStamp(dir);
+    if (this.cache && this.cacheStamp === stamp) {
+      // 浅拷贝:调用方(listWithThumbs/渲染层)会改 thumb,不能污染缓存
+      return this.cache.map((entry) => ({ ...entry }));
+    }
     const entries: HistoryEntry[] = [];
     for (const name of readdirSync(dir)) {
       const m = NAME_RE.exec(name);
@@ -103,7 +131,10 @@ export class HistoryStore {
         ...size,
       });
     }
-    return entries.sort((a, b) => b.createdAt - a.createdAt);
+    entries.sort((a, b) => b.createdAt - a.createdAt);
+    this.cache = entries;
+    this.cacheStamp = stamp;
+    return entries.map((entry) => ({ ...entry }));
   }
 
   /** 列表 + 补齐缺失的缩略图(逐张生成,避免同时解码几十张大图) */
@@ -116,6 +147,9 @@ export class HistoryStore {
       try {
         writeFileSync(target, this.thumbOf(entry.path));
         entry.thumb = target;
+        // 缓存里也记上,否则每次列表都会重新解码这张图
+        const cached = this.cache?.find((item) => item.id === entry.id);
+        if (cached) cached.thumb = target;
       } catch {
         // 保留空缩略图,前端回退显示占位
       }
@@ -145,6 +179,7 @@ export class HistoryStore {
     this.lastTs = Math.max(Date.now(), this.lastTs + 1);
     const name = `import-${this.lastTs}.png`;
     copyFileSync(srcPath, join(dir, name));
+    this.invalidate();
     let hasThumb = false;
     try {
       writeFileSync(join(thumbs, name), this.thumbOf(srcPath));
@@ -168,6 +203,7 @@ export class HistoryStore {
   async delete(id: string): Promise<void> {
     const { dir, thumbs } = this.ensureDirs();
     if (!/^\d+$/.test(id)) return;
+    this.invalidate();
     for (const name of readdirSync(dir)) {
       const m = NAME_RE.exec(name);
       if (!m || m[2] !== id) continue;
@@ -180,6 +216,7 @@ export class HistoryStore {
   /** 清空全部历史(同样进废纸篓),返回清掉的条数 */
   async clear(): Promise<number> {
     const { dir, thumbs } = this.ensureDirs();
+    this.invalidate();
     const ids: string[] = [];
     for (const name of readdirSync(dir)) {
       const m = NAME_RE.exec(name);
@@ -203,6 +240,7 @@ export class HistoryStore {
    */
   sweep(retainDays: number): void {
     const { dir, thumbs } = this.ensureDirs();
+    this.invalidate();
     const expired: string[] = [];
     if (retainDays > 0) {
       const cutoff = Date.now() - retainDays * 24 * 3600 * 1000;

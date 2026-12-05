@@ -165,8 +165,24 @@ function renderState(state: HudViewState): void {
 
 /* ---------- 展示 / 收起 ---------- */
 
+/**
+ * 布局坐标:getBoundingClientRect 会带上进场动画的 translateY(8px),
+ * 拖拽区就会整体偏移。offsetLeft/Top 只反映布局,不受 transform 影响。
+ */
+function layoutRect(el: HTMLElement): { x: number; y: number; width: number; height: number } {
+  let x = 0;
+  let y = 0;
+  let node: HTMLElement | null = el;
+  while (node) {
+    x += node.offsetLeft;
+    y += node.offsetTop;
+    node = node.offsetParent as HTMLElement | null;
+  }
+  return { x, y, width: el.offsetWidth, height: el.offsetHeight };
+}
+
 function reportLayout(): void {
-  const rect = thumb.getBoundingClientRect();
+  const rect = layoutRect(thumb);
   bridge.layout({
     x: Math.round(rect.x),
     y: Math.round(rect.y),

@@ -32,7 +32,7 @@ export async function saveCapture(
 }
 
 /** 默认落盘位置:图片文件夹下的 SnapMate */
-export function suggestedName(): string {
+function suggestedName(): string {
   const d = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   return `SnapMate-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.png`;

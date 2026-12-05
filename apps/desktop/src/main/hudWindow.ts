@@ -1,16 +1,13 @@
 import { BrowserWindow, ipcMain, type MouseInputEvent } from 'electron';
 import { join } from 'node:path';
 import type { HudAction, HudPayload, HudViewState, Rect } from '@snapmate/shared';
-import type { HudSurface } from './hud';
+import { HUD_EXIT_MS, type HudSurface } from './hud';
 import type { Shield } from './shield';
 
 /**
  * HUD 的窗口实现:非激活 panel + 页面 IPC。
  * 页面只画,动作与计时都在 HudManager;这里的职责只有窗口生命周期和消息搬运。
  */
-
-/** 与渲染层 CSS 的出场动画一致;等它走完再真正 hide,期间挡板仍然盖着 */
-const EXIT_MS = 140;
 
 const ACTIONS: readonly HudAction[] = ['copy', 'save', 'pin', 'edit', 'ocr', 'settings', 'dismiss'];
 
@@ -34,6 +31,8 @@ export function createHudSurface(
   let win: BrowserWindow | null = null;
   let loaded: Promise<void> | null = null;
   let hideTimer: ReturnType<typeof setTimeout> | null = null;
+  /** show 打断 hide 时要把它落定,否则调用方的 await 会永久悬空 */
+  let hideResolve: (() => void) | null = null;
   /** 迟到的出场定时器不能把新一轮展示的窗口关掉 */
   let generation = 0;
   const layoutHandlers = new Set<(rect: Rect) => void>();
@@ -105,6 +104,11 @@ export function createHudSurface(
   }
 
   return {
+    async prepare(): Promise<void> {
+      ensureWindow();
+      await loaded;
+    },
+
     async show(payload: HudPayload, bounds: Rect): Promise<void> {
       const target = ensureWindow();
       // 首次展示要等页面加载;等待期间可能已被 hide 或更新的 show 取代
@@ -114,6 +118,10 @@ export function createHudSurface(
       if (hideTimer !== null) {
         clearTimeout(hideTimer);
         hideTimer = null;
+      }
+      if (hideResolve) {
+        hideResolve();
+        hideResolve = null;
       }
       target.setBounds({
         x: Math.round(bounds.x),
@@ -131,11 +139,13 @@ export function createHudSurface(
       const gen = ++generation;
       target.webContents.send('hud:hide');
       return new Promise<void>((resolve) => {
+        hideResolve = resolve;
         hideTimer = setTimeout(() => {
           hideTimer = null;
+          hideResolve = null;
           if (gen === generation && win && !win.isDestroyed()) win.hide();
           resolve();
-        }, EXIT_MS);
+        }, HUD_EXIT_MS);
       });
     },
 

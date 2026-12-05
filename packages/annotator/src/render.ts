@@ -7,7 +7,6 @@ import {
   type Shape,
 } from './index';
 
-export type { BgStyle };
 
 /**
  * 渲染层:预览与导出走同一条 renderDoc 路径(所见即所得)。
@@ -79,10 +78,10 @@ export interface Ctx2D {
   lineJoin: unknown;
 }
 
-export const DEFAULT_COLOR = '#ff453a';
-export const DEFAULT_STROKE_WIDTH = 3;
-export const TEXT_FONT_SIZE = 16;
-export const SPOTLIGHT_DIM = 'rgba(8, 10, 14, 0.68)';
+const DEFAULT_COLOR = '#ff453a';
+const DEFAULT_STROKE_WIDTH = 3;
+const TEXT_FONT_SIZE = 16;
+const SPOTLIGHT_DIM = 'rgba(8, 10, 14, 0.68)';
 
 const EFFECT_KINDS = new Set<Shape['kind']>(['blur', 'pixelate', 'spotlight']);
 
@@ -90,7 +89,9 @@ function isEffect(s: Shape): boolean {
   return EFFECT_KINDS.has(s.kind);
 }
 
-function regionOf(s: Shape): Rect {
+/** 没有点的形状不构成区域(拖拽中的草稿可能只有 1 个点,按零面积处理) */
+function regionOf(s: Shape): Rect | null {
+  if (s.points.length === 0) return null;
   return normalizeRect(s.points[0], s.points[s.points.length - 1]);
 }
 
@@ -153,7 +154,7 @@ export function drawShape(ctx: Ctx2D, s: Shape): void {
     ctx.strokeStyle = '#4d9fff';
     ctx.lineWidth = 2;
     ctx.setLineDash([6, 4]);
-    ctx.strokeRect(r.x, r.y, r.width, r.height);
+    if (r) ctx.strokeRect(r.x, r.y, r.width, r.height);
     ctx.restore();
     return;
   }
@@ -161,11 +162,12 @@ export function drawShape(ctx: Ctx2D, s: Shape): void {
   switch (s.kind) {
     case 'rect': {
       const r = regionOf(s);
-      ctx.strokeRect(r.x, r.y, r.width, r.height);
+      if (r) ctx.strokeRect(r.x, r.y, r.width, r.height);
       break;
     }
     case 'ellipse': {
       const r = regionOf(s);
+      if (!r) break;
       ctx.beginPath();
       ctx.ellipse(r.x + r.width / 2, r.y + r.height / 2, r.width / 2, r.height / 2, 0, 0, Math.PI * 2);
       ctx.stroke();
@@ -223,7 +225,7 @@ function drawEffect(
   doc: Doc,
 ): void {
   const r = regionOf(s);
-  if (r.width < 2 || r.height < 2) return;
+  if (!r || r.width < 2 || r.height < 2) return;
   ctx.save();
   ctx.beginPath();
   ctx.rect(r.x, r.y, r.width, r.height);
@@ -264,7 +266,7 @@ function drawSpotlightDim(ctx: Ctx2D, spots: Shape[], doc: Doc): void {
   ctx.rect(0, 0, doc.size.width, doc.size.height);
   for (const s of spots) {
     const r = regionOf(s);
-    ctx.rect(r.x, r.y, r.width, r.height);
+    if (r) ctx.rect(r.x, r.y, r.width, r.height);
   }
   ctx.fillStyle = SPOTLIGHT_DIM;
   ctx.fill('evenodd');
@@ -384,4 +386,3 @@ export function renderDoc(
   ctx.restore();
 }
 
-export type { Rect };

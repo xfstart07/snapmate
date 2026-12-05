@@ -19,6 +19,8 @@ export type HudState =
   | { kind: 'feedback'; path: string; ok: boolean; text: string };
 
 export interface HudSurface {
+  /** 预建窗口并等页面加载完:首次截图不该把冷启动算进"松开→出现"的延迟 */
+  prepare(): Promise<void>;
   show(payload: HudPayload, bounds: Rect): Promise<void>;
   hide(): Promise<void>;
   state(view: HudViewState): void;
@@ -51,15 +53,24 @@ export interface HudDeps {
   feedbackMs?: number;
 }
 
-/** 窗口里玻璃面板的四周留白(渲染层 CSS 的 .panel inset) */
-const WINDOW_SIDE_INSET = 10;
-const WINDOW_BOTTOM_INSET = 34;
+/**
+ * 与渲染层 style.css 逐项对应的几何常量(单测读 CSS 做 parity 校验):
+ * .panel inset / padding、工具条高度、面板与工具条的间距。
+ */
+export const WINDOW_SIDE_INSET = 10;
+export const WINDOW_BOTTOM_INSET = 34;
+/** 面板内边距(单侧);窗口宽度 = 内宽 + 两侧 */
+export const PANEL_PADDING_SIDE = 10;
 /** 缩略图距窗口边缘 = 窗口 inset + 面板 padding */
-const THUMB_INSET = WINDOW_SIDE_INSET + 10;
-const MIN_PANEL_INNER_WIDTH = 296;
-const PANEL_PADDING = 20;
-const TOOLBAR_HEIGHT = 32;
-const PANEL_GAP = 8;
+const THUMB_INSET = WINDOW_SIDE_INSET + PANEL_PADDING_SIDE;
+/** HUD 缩略图的上限(CSS 像素);也是面板最小内宽 */
+export const HUD_THUMB_MAX = { width: 296, height: 186 } as const;
+const MIN_PANEL_INNER_WIDTH = HUD_THUMB_MAX.width;
+const PANEL_PADDING = PANEL_PADDING_SIDE * 2;
+export const TOOLBAR_HEIGHT = 32;
+export const PANEL_GAP = 8;
+/** 与 style.css 的 .hud.out transition-duration 一致;等动画走完再 hide */
+export const HUD_EXIT_MS = 140;
 /** 窗口比面板高出的部分:上 inset 10 + 底部 tooltip 留白 34 */
 const WINDOW_VERTICAL_CHROME = WINDOW_SIDE_INSET + WINDOW_BOTTOM_INSET;
 const EDGE_MARGIN = 16;
@@ -99,6 +110,8 @@ export class HudManager {
   private showSeq = 0;
   private hidePromise: Promise<void> | null = null;
   private readonly dragPaths: string[] = [];
+  /** 渲染层上报的缩略图矩形(窗口内坐标);挡板重盖后用它恢复拖拽区 */
+  private dragRect: Rect | null = null;
   private offInput: (() => void) | null = null;
   private offDrag: (() => void) | null = null;
 
@@ -130,11 +143,21 @@ export class HudManager {
         if (event.event === 'dragStart') {
           // 挡板会话在跑,别 uncover;倒计时也停住
           this.dragPaths.push(event.path);
+          if (this.dragPaths.length > 20) this.dragPaths.shift(); // e2e 日志别无限长
           this.pause();
         } else {
           void this.hide();
         }
       }) ?? null;
+  }
+
+  /** 应用启动时预加载;失败不影响功能,show 时会再试 */
+  async prepare(): Promise<void> {
+    try {
+      await this.surface.prepare();
+    } catch (err) {
+      this.log(`HUD 预加载失败: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   get visible(): boolean {
@@ -156,15 +179,12 @@ export class HudManager {
   }
 
   /**
-   * 展示一张截图。上一张还开着就先收起;挡板可能还盖着刚结束的选区,先 uncover 再 re-cover。
-   * 挡板不可用时功能照常,只是会抢焦点(与选区一样的降级路径)。
+   * 展示一张截图。上一张还开着就先收起;cover 自己会替换残留面板,
+   * 这里不能强制 uncover —— 选区进行中它会把选区的挡板一起拆掉(焦点被抢)。
    */
   async show(path: string, displayId: number): Promise<void> {
     if (this.state.kind !== 'hidden' || this.hidePromise) {
       await this.hide();
-    } else {
-      // 上一个选区的挡板可能还在收;即使 HUD 没开过也要等它撤干净
-      await this.shield?.uncover();
     }
     if (this.settings.get().afterCapture !== 'hud') return;
     const seq = ++this.showSeq;
@@ -246,12 +266,16 @@ export class HudManager {
           this.feedback(path, true, '已复制到剪贴板');
           return;
         case 'save': {
+          // 系统保存面板是普通窗口,挡板(level screenSaver+1)会盖在它上面吞点击:
+          // 保存期间先撤掉挡板,取消时再盖回来
+          await this.shield?.uncover(HUD_TAG);
           const saved = await this.actions.save(path);
           if (saved === null) {
             // 用户取消:留在 HUD 上,倒计时从暂停处继续
             this.state = { kind: 'shown', path };
             this.push();
             this.scheduleTick();
+            await this.recover();
             return;
           }
           this.feedback(path, true, '已保存');
@@ -404,6 +428,7 @@ export class HudManager {
 
   private async setDragZone(rect: Rect): Promise<void> {
     if (!this.bounds || this.state.kind === 'hidden') return;
+    this.dragRect = rect;
     const { path } = this.state;
     try {
       await this.shield?.setDragZones([
@@ -418,6 +443,17 @@ export class HudManager {
       ]);
     } catch (err) {
       this.log(`HUD 拖拽区设置失败: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  /** 保存对话框关闭后把挡板盖回去(取消保存时 HUD 还在) */
+  private async recover(): Promise<void> {
+    if (!this.bounds || this.state.kind === 'hidden') return;
+    try {
+      await this.shield?.cover([{ tag: HUD_TAG, ...this.bounds }], 'arrow', HUD_TAG);
+      if (this.dragRect) await this.setDragZone(this.dragRect);
+    } catch (err) {
+      this.log(`HUD 挡板恢复失败: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 

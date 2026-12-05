@@ -65,10 +65,10 @@ export interface Doc {
   /** 底图的不透明引用;渲染层负责解析为实际像素 */
   imageKey: string;
   size: Size;
-  /** 文档级裁剪(图像坐标系);null/缺省为不裁剪 */
-  crop?: Rect | null;
-  /** 背景衬底(留白/圆角/阴影/渐变);null/缺省为无 */
-  background?: BgStyle | null;
+  /** 文档级裁剪(图像坐标系);null = 不裁剪。必须显式存在:null 与缺省值在 undo 时无法区分 */
+  crop: Rect | null;
+  /** 背景衬底(留白/圆角/阴影/渐变);null = 无 */
+  background: BgStyle | null;
   shapes: Shape[];
 }
 
@@ -81,7 +81,7 @@ export function newId(prefix = 's'): string {
 }
 
 export function createDoc(imageKey: string, size: Size): Doc {
-  return { id: newId('doc'), imageKey, size, shapes: [] };
+  return { id: newId('doc'), imageKey, size, crop: null, background: null, shapes: [] };
 }
 
 /**

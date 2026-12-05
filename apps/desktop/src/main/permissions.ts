@@ -7,7 +7,7 @@ import { desktopCapturer, dialog, systemPreferences } from 'electron';
  * 权限归属的是应用本体;开发期是 node_modules 里的 Electron.app,
  * 授权一次后本机的 dev/e2e 都可用。
  */
-export function screenAccessStatus(): 'granted' | 'undetermined' | 'denied' {
+function screenAccessStatus(): 'granted' | 'undetermined' | 'denied' {
   const status = systemPreferences.getMediaAccessStatus('screen');
   if (status === 'granted') return 'granted';
   return status === 'not-determined' ? 'undetermined' : 'denied';

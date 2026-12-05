@@ -8,9 +8,6 @@ export type OverlayOutcome =
   | { kind: 'confirm'; displayId: number; rect: Rect; png: Uint8Array }
   | { kind: 'cancel' };
 
-/** 选区小于该尺寸(纯点击)视为取消 */
-export const MIN_SELECTION_PX = 4;
-
 /**
  * 区域截图 overlay:
  * 一次 `screencapture` 冻结每个显示器的底图,各盖一个全屏窗口,
@@ -24,6 +21,11 @@ export class OverlayManager {
   /** 显示器 id(挡板 tag)→ 窗口,挡板事件按它找目标窗口 */
   private windowsByTag = new Map<string, BrowserWindow>();
   private pending?: (outcome: OverlayOutcome) => void;
+
+  /** 选区是否进行中:别的截图入口据此避免同时开第二条流程 */
+  get active(): boolean {
+    return this.pending !== undefined;
+  }
   private readonly shield?: Shield;
 
   constructor(shield?: Shield) {

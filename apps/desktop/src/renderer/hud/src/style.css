@@ -221,6 +221,10 @@ body {
 .hud[data-state='feedback'] .bar {
   pointer-events: none;
 }
+/* busy 可能一直不结束(助手卡住):关闭按钮必须是永远可按的逃生门 */
+.hud[data-state='busy'] .bar [data-action='dismiss'] {
+  pointer-events: auto;
+}
 .hud[data-state='busy'] .bar .tb:not(.busy),
 .hud[data-state='busy'] .bar .tb-sep,
 .hud[data-state='busy'] .bar .grow {

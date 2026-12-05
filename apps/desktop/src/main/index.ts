@@ -9,7 +9,7 @@ import { APP_NAME, type HudAction, type RecordingResult } from '@snapmate/shared
 import { captureDir, captureTo } from './capture';
 import { copyFileToClipboard, saveFileAs } from './export';
 import { HistoryStore } from './history';
-import { HudManager } from './hud';
+import { HUD_THUMB_MAX, HudManager } from './hud';
 import { createHudSurface } from './hudWindow';
 import { OcrService } from './ocr';
 import { dragLog, registerIpc, searchHistory } from './ipc';
@@ -79,8 +79,6 @@ const pins = new PinManager({
   copy: copyFileToClipboard,
   saveAs: (win, path) => saveFileAs(win, path),
 });
-
-const HUD_THUMB_MAX = { width: 296, height: 186 } as const;
 
 /**
  * 缩略图:截屏文件是物理像素,按截图所在显示器的缩放换算成 CSS 尺寸;
@@ -346,6 +344,9 @@ function pinLastCapture(): void {
 // 历史名字保留:托盘与 e2e 钩子都叫它,行为已由 deliver() 按设置决定去向
 function captureFullscreenToEditor(): void {
   void (async () => {
+    // 选区进行中不再开第二条截图流程(否则 HUD 会接管挡板,选区裸奔)
+    if (overlayManager.active) return;
+    void hud.hide();
     rememberCaptureFocus();
     if (!(await requestScreenAccess())) {
       console.error('[snapmate] 无屏幕录制权限,取消全屏截屏');
@@ -365,6 +366,8 @@ function captureFullscreenToEditor(): void {
 
 /** 区域截图:overlay 拖选 → 裁剪字节落盘 → 编辑器 */
 async function runRegionCapture(): Promise<void> {
+  // 旧 HUD 立即让位;它的挡板归属('hud')不会拆掉接下来选区盖上的挡板
+  void hud.hide();
   rememberCaptureFocus();
   // 测试环境静默探测,不弹权限框(由 e2e 决定跳过)
   const granted = isTest ? screenAccessProbe() : await requestScreenAccess();
@@ -388,6 +391,8 @@ async function runRegionCapture(): Promise<void> {
 
 /** 窗口截图:picker 选窗口 → 整屏裁剪 → 编辑器 */
 async function runWindowCapture(): Promise<void> {
+  if (overlayManager.active) return;
+  void hud.hide();
   rememberCaptureFocus();
   const granted = isTest ? screenAccessProbe() : await requestScreenAccess();
   if (!granted) {
@@ -417,6 +422,9 @@ app.whenReady().then(() => {
   // 旧截图的 OCR 索引只补最近 50 张,更老的等搜索命中时再看需求
   for (const entry of history.list().slice(0, 50)) ocr.enqueue(entry.id, entry.path);
   editorWindow = createEditorWindow();
+  // HUD 模式下预建窗口:第一次截图不再等窗口创建与页面加载。
+  // 不能等截图开始才建 —— 那会让 HUD 窗口抢在选区窗口之前出现
+  if (settings.get().afterCapture === 'hud') void hud.prepare();
   createTray({
     regionCapture: () => void runRegionCapture(),
     windowCapture: () => void runWindowCapture(),
@@ -457,7 +465,11 @@ app.whenReady().then(() => {
       setSettings: (patch: unknown) => settings.update(patch),
       pinLastCapture: () => pinLastCapture(),
       screenAccessGranted: () => screenAccessProbe(),
-      mainWindowCount: () => BrowserWindow.getAllWindows().length,
+      // HUD 窗口常驻(预热),不计入内容窗口数;e2e 用它断言选区/贴图清理干净
+      mainWindowCount: () =>
+        BrowserWindow.getAllWindows().filter(
+          (item) => !item.webContents.getURL().includes('/renderer/hud/'),
+        ).length,
       mainErrors: () => [...mainErrors],
       pinStates: () => pins.states(),
       pinMenuLabels: () => pins.menuLabels(),

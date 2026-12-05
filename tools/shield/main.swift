@@ -228,7 +228,6 @@ final class Controller: NSObject, NSApplicationDelegate {
         switch cmd {
         case "cover": cover(obj, id: id)
         case "uncover": uncover(id: id)
-        case "cursor": changeCursor(obj, id: id)
         case "drag": setZones(obj, id: id)
         case "post": post(obj, id: id)
         case "selftest": selfTest(obj, id: id)
@@ -288,21 +287,11 @@ final class Controller: NSObject, NSApplicationDelegate {
         reply(id, ok: true)
     }
 
-    private func changeCursor(_ obj: [String: Any], id: Int) {
-        guard let name = obj["name"] as? String, let cursor = Self.cursor(named: name) else {
-            reply(id, ok: false, error: "bad-request")
-            return
-        }
-        currentCursor = cursor
-        reply(id, ok: true)
-    }
-
+    /** cover 只认这两种光标;箭头给 HUD,十字给选区 */
     private static func cursor(named name: String) -> NSCursor? {
         switch name {
         case "arrow": return .arrow
         case "crosshair": return .crosshair
-        case "grab": return .openHand
-        case "grabbing": return .closedHand
         default: return nil
         }
     }
@@ -349,7 +338,6 @@ final class Controller: NSObject, NSApplicationDelegate {
 
     private enum Posted {
         case mouse(CGEventType, CGPoint)
-        case key(CGKeyCode)
     }
 
     private func post(_ obj: [String: Any], id: Int) {
@@ -374,9 +362,6 @@ final class Controller: NSObject, NSApplicationDelegate {
                     : kind == "drag" ? .leftMouseDragged
                     : .mouseMoved
                 plan.append(.mouse(type, CGPoint(x: x, y: y)))
-            case "key":
-                guard let code = number(item["code"]).map(Int.init), code >= 0, code <= 0xFFFF else { continue }
-                plan.append(.key(CGKeyCode(code)))
             default:
                 continue
             }
@@ -398,12 +383,6 @@ final class Controller: NSObject, NSApplicationDelegate {
                     mouseEventSource: source, mouseType: type, mouseCursorPosition: at,
                     mouseButton: .left, // move 会忽略按钮
                 )?.post(tap: .cghidEventTap)
-            case .key(let code):
-                CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true)?
-                    .post(tap: .cghidEventTap)
-                Thread.sleep(forTimeInterval: 0.015)
-                CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false)?
-                    .post(tap: .cghidEventTap)
             }
             Thread.sleep(forTimeInterval: 0.015)
         }

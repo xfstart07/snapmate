@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 const exec = promisify(execFile);
 
 /** macOS 内置截屏 CLI 的标准路径 */
-export const SCREENCAPTURE_BIN = '/usr/sbin/screencapture';
+const SCREENCAPTURE_BIN = '/usr/sbin/screencapture';
 
 export interface CaptureOptions {
   outPath: string;

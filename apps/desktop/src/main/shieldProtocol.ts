@@ -31,7 +31,7 @@ export type ShieldReply = {
   up?: boolean;
 };
 
-export type ShieldCursor = 'arrow' | 'crosshair' | 'grab' | 'grabbing';
+export type ShieldCursor = 'arrow' | 'crosshair';
 
 export interface ShieldPanel {
   tag: string;
@@ -46,9 +46,7 @@ export interface ShieldDragZone extends ShieldPanel {
   path: string;
 }
 
-export type PostedEvent =
-  | { type: 'move' | 'down' | 'up' | 'drag'; x: number; y: number }
-  | { type: 'key'; code: number };
+export type PostedEvent = { type: 'move' | 'down' | 'up' | 'drag'; x: number; y: number };
 
 /** 转发给 webContents.sendInputEvent 的形状(electron 的 MouseInputEvent 子集) */
 export interface InputSpec {

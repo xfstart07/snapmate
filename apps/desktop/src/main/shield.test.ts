@@ -96,7 +96,6 @@ describe('Shield 进程生命周期', () => {
     });
     await expect(shield.cover([primary])).resolves.toBe(false);
     expect(shield.covered).toBe(false);
-    await expect(shield.setCursor('arrow')).resolves.toBe(false);
   });
 
   it('应答超时:Promise 落定成 false,不会悬空', async () => {
@@ -167,6 +166,21 @@ describe('Shield 进程生命周期', () => {
     await expect(shield.cover([primary])).resolves.toBe(true);
     expect(transports).toHaveLength(2);
     expect(shield.covered).toBe(true);
+  });
+
+  it('uncover 没有应答:杀掉助手,透明面板不会留在屏幕上', async () => {
+    const { shield, transports, logs } = setup({
+      timeoutMs: 25,
+      spawn: (list) =>
+        spawnInto(list, (t) => {
+          t.responder = (request) => (request['cmd'] === 'cover' ? okReply(request) : null);
+        }),
+    });
+    await expect(shield.cover([primary])).resolves.toBe(true);
+    await shield.uncover();
+    expect(transports[0].exited).toBe(true);
+    expect(logs.some((line) => line.includes('结束进程'))).toBe(true);
+    expect(shield.covered).toBe(false);
   });
 
   it('dispose:同步结束进程,重复调用与后续调用都不抛', async () => {
@@ -439,6 +453,6 @@ describe('Shield 测试通道', () => {
     const second = setup({
       spawn: (list) => spawnInto(list, (t) => (t.responder = okReply)),
     });
-    await expect(second.shield.post([{ type: 'key', code: 53 }])).resolves.toEqual({ ok: true });
+    await expect(second.shield.post([{ type: 'move', x: 3, y: 4 }])).resolves.toEqual({ ok: true });
   });
 });

@@ -10,10 +10,19 @@ export function parseQuery(q: string): string[] {
   return q.trim().split(/\s+/).filter(Boolean);
 }
 
+/** 查询词只归一一次;搜索循环里对每个条目复用 */
+export function foldQuery(tokens: string[]): string[] {
+  return tokens.map(foldSearchText);
+}
+
+/** 已归一的文本 vs 已归一的查询词 */
+export function matchesFolded(folded: string, needles: string[]): boolean {
+  return needles.every((needle) => folded.includes(needle));
+}
+
 /** 每个词都要出现(比较前两边都归一:大小写、全角半角、空白不计) */
 export function matchesAll(text: string, tokens: string[]): boolean {
-  const folded = foldSearchText(text);
-  return tokens.every((token) => folded.includes(foldSearchText(token)));
+  return matchesFolded(foldSearchText(text), foldQuery(tokens));
 }
 
 /** 命中处所在的那一行;行太长就只留第一个命中词前后一小段 */

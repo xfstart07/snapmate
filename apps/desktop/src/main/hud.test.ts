@@ -5,6 +5,8 @@ import type { Shield } from './shield';
 import type { InputSpec, ShieldDragZone, ShieldEvent } from './shieldProtocol';
 
 class FakeSurface implements HudSurface {
+  async prepare(): Promise<void> {}
+
   readonly shows: Array<{ payload: HudPayload; bounds: Rect }> = [];
   readonly states: HudViewState[] = [];
   hides = 0;
