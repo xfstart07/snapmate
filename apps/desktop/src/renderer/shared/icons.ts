@@ -53,6 +53,10 @@ export const ICONS = {
   ),
   record: svg('<circle cx="9" cy="9" r="6.2"/><circle cx="9" cy="9" r="2.8" fill="currentColor" stroke="none"/>'),
   ocr: svg('<path d="M3 4.5h7M6.5 4.5V13.5"/><path d="M11 6.5h4M11 10h4M11 13.5h4"/>'),
+  gear: svg(
+    '<path d="M6.82 3.73L7.61 1.83h2.78l.79 1.9 1.9-.78 1.97 1.97-.78 1.9 1.9.79v2.78l-1.9.79.78 1.9-1.97 1.97-1.9-.78-.79 1.9H7.61l-.79-1.9-1.9.78-1.97-1.97.78-1.9-1.9-.79V7.61l1.9-.79-.78-1.9 1.97-1.97z"/><circle cx="9" cy="9" r="2.3"/>',
+  ),
+  warning: svg('<path d="M9 3.2L16 14.6H2z"/><path d="M9 7.6v3.4"/><path d="M9 13.2v.1"/>'),
   search: svg('<circle cx="8" cy="8" r="4.8"/><path d="M11.6 11.6L15 15"/>'),
   importTo: svg(
     '<path d="M3 9.5v3A1.5 1.5 0 0 0 4.5 14h9a1.5 1.5 0 0 0 1.5-1.5v-3"/><path d="M9 2.8V10.5"/><path d="M6 7.8l3 3 3-3"/>',

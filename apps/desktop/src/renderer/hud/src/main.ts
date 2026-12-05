@@ -1,0 +1,199 @@
+import type { HudAction, HudBridge, HudViewState } from '@snapmate/shared';
+import { iconButton, iconSvg, type IconName } from '../../shared/icons';
+
+declare global {
+  interface Window {
+    snapmateHud: HudBridge;
+  }
+}
+
+const bridge = window.snapmateHud;
+const root = document.querySelector<HTMLDivElement>('#hud')!;
+
+/* ---------- 结构 ---------- */
+
+const panel = document.createElement('div');
+panel.className = 'panel glass';
+
+const thumb = document.createElement('div');
+thumb.className = 'thumb';
+thumb.id = 'thumb';
+const image = document.createElement('img');
+image.alt = '';
+thumb.append(image);
+
+const editVeil = document.createElement('div');
+editVeil.className = 'veil veil-edit';
+const editPill = document.createElement('span');
+editPill.className = 'pill';
+editPill.innerHTML = `${iconSvg('pencil')}<span>编辑</span>`;
+editVeil.append(editPill);
+
+const busyVeil = document.createElement('div');
+busyVeil.className = 'veil veil-busy';
+const busySpin = document.createElement('span');
+busySpin.className = 'spin';
+const busyText = document.createElement('span');
+busyText.textContent = '正在识别文字…';
+busyVeil.append(busySpin, busyText);
+
+const feedbackVeil = document.createElement('div');
+feedbackVeil.className = 'veil veil-feedback';
+const feedbackBadge = document.createElement('span');
+feedbackBadge.className = 'badge';
+const feedbackText = document.createElement('span');
+feedbackText.className = 'feedback-text';
+feedbackVeil.append(feedbackBadge, feedbackText);
+
+thumb.append(editVeil, busyVeil, feedbackVeil);
+
+const bar = document.createElement('div');
+bar.className = 'bar';
+
+const button = (
+  name: IconName,
+  action: HudAction | null,
+  label: string,
+  tip: string,
+  className = '',
+): HTMLButtonElement => {
+  const el = iconButton(name, { label, tip, className: className || undefined });
+  if (action) el.dataset.action = action;
+  const spin = document.createElement('span');
+  spin.className = 'spin';
+  el.append(spin);
+  return el;
+};
+
+const sep = (): HTMLSpanElement => {
+  const el = document.createElement('span');
+  el.className = 'tb-sep';
+  return el;
+};
+
+const copyButton = button('copy', 'copy', '复制', '复制', 'wrap');
+// 倒计时环挂在复制按钮上:38×38,比按钮大一圈,绝对定位在 -3,-3
+const ring = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+ring.setAttribute('class', 'ring');
+ring.setAttribute('viewBox', '0 0 38 38');
+ring.innerHTML = '<circle class="t" cx="19" cy="19" r="16"/><circle class="p" cx="19" cy="19" r="16"/>';
+copyButton.prepend(ring);
+const progressRing = ring.querySelector<SVGCircleElement>('.p')!;
+
+const saveButton = button('save', 'save', '保存', '保存…');
+const pinButton = button('pin', 'pin', '贴到屏幕', '贴到屏幕');
+const editButton = button('pencil', 'edit', '编辑', '编辑');
+const ocrButton = button('ocr', 'ocr', '提取文字', '提取文字');
+// 拖出由挡板的原生拖拽会话完成,按钮只是提示可以拖缩略图
+const dragHint = button('drag', null, '拖到其他应用', '拖到其他应用');
+const settingsButton = button('gear', 'settings', '设置', '设置…', 'quiet');
+const closeButton = button('close', 'dismiss', '关闭', '关闭', 'quiet');
+
+bar.append(
+  copyButton,
+  saveButton,
+  pinButton,
+  sep(),
+  editButton,
+  ocrButton,
+  sep(),
+  dragHint,
+  Object.assign(document.createElement('span'), { className: 'grow' }),
+  settingsButton,
+  closeButton,
+);
+
+panel.append(thumb, bar);
+root.append(panel);
+
+const actionButtons = [copyButton, saveButton, pinButton, editButton, ocrButton, settingsButton, closeButton];
+
+/* ---------- 动作 ---------- */
+
+bar.addEventListener('click', (event) => {
+  const target = (event.target as Element).closest<HTMLElement>('[data-action]');
+  const action = target?.dataset['action'] as HudAction | undefined;
+  if (action) bridge.action(action);
+});
+// 点击缩略图 = 编辑;按住拖动由挡板拦下,不会走到 click
+thumb.addEventListener('click', () => bridge.action('edit'));
+
+/* ---------- 状态 ---------- */
+
+const CIRCUMFERENCE = 2 * Math.PI * 16;
+progressRing.style.strokeDasharray = String(CIRCUMFERENCE);
+
+const BUSY_TEXT: Partial<Record<HudAction, string>> = {
+  copy: '正在复制…',
+  save: '正在保存…',
+  pin: '正在贴图…',
+  edit: '正在打开编辑器…',
+  ocr: '正在识别文字…',
+  settings: '正在打开设置…',
+};
+
+let totalMs: number | null = null;
+
+function setBusy(action: HudAction | null): void {
+  for (const el of actionButtons) {
+    el.classList.toggle('busy', action !== null && el.dataset['action'] === action);
+  }
+}
+
+function renderState(state: HudViewState): void {
+  if (state.kind === 'shown') {
+    root.dataset['state'] = 'shown';
+    // 每次 show 的第一帧状态就是总时长;保存取消回退时不能把总时长改小
+    if (totalMs === null) totalMs = state.remainingMs;
+    const progress = totalMs > 0 ? Math.max(0, Math.min(1, state.remainingMs / totalMs)) : 0;
+    progressRing.style.strokeDashoffset = String(CIRCUMFERENCE * (1 - progress));
+    setBusy(null);
+    return;
+  }
+  if (state.kind === 'busy') {
+    root.dataset['state'] = 'busy';
+    busyText.textContent = BUSY_TEXT[state.action] ?? '正在处理…';
+    setBusy(state.action);
+    return;
+  }
+  root.dataset['state'] = 'feedback';
+  feedbackVeil.classList.toggle('err', !state.ok);
+  feedbackBadge.innerHTML = iconSvg(state.ok ? 'check' : 'warning');
+  feedbackText.textContent = state.text;
+  setBusy(null);
+}
+
+/* ---------- 展示 / 收起 ---------- */
+
+function reportLayout(): void {
+  const rect = thumb.getBoundingClientRect();
+  bridge.layout({
+    x: Math.round(rect.x),
+    y: Math.round(rect.y),
+    width: Math.round(rect.width),
+    height: Math.round(rect.height),
+  });
+}
+
+bridge.onShow((payload) => {
+  image.src = payload.png;
+  thumb.style.width = `${payload.width}px`;
+  thumb.style.height = `${payload.height}px`;
+  totalMs = null;
+  root.dataset['state'] = 'shown';
+  progressRing.style.strokeDashoffset = '0';
+  setBusy(null);
+  // 先回到起点再触发过渡,重复展示时也能看到进场
+  root.classList.remove('in', 'out');
+  void root.offsetWidth;
+  root.classList.add('in');
+  requestAnimationFrame(reportLayout);
+});
+
+bridge.onHide(() => {
+  root.classList.remove('in');
+  root.classList.add('out');
+});
+
+bridge.onState(renderState);
+window.addEventListener('resize', () => requestAnimationFrame(reportLayout));
