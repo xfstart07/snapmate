@@ -295,6 +295,12 @@ function card(entry: HistoryEntry): HTMLElement {
   });
 
   const thumb = node('div', 'thumb');
+  // 背景层:同一张图 cover + 模糊压暗,把 contain 留下的黑边变成有层次的衬底
+  const backdrop = new Image();
+  backdrop.src = fileUrl(entry.thumb || entry.path);
+  backdrop.alt = '';
+  backdrop.draggable = false;
+  backdrop.className = 'backdrop';
   const img = new Image();
   img.src = fileUrl(entry.thumb || entry.path);
   img.alt = '';
@@ -309,7 +315,7 @@ function card(entry: HistoryEntry): HTMLElement {
     toolButton('save', '另存为', () => void snap.saveFileAs(entry.path)),
     toolButton('trash', '删除', () => void remove([entry]), true),
   );
-  thumb.append(img, pick, tools);
+  thumb.append(backdrop, img, pick, tools);
 
   el.append(thumb);
   const hit = hitOf(entry);
