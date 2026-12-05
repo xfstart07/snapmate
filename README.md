@@ -11,10 +11,10 @@ SnapMate 复刻 CleanShot X 的核心体验:一键截屏 → 即时标注 → �
 
 **第二个 100% — 超出对标的部分:**
 
-1. `@snapmate/annotator` 标注引擎作为**壳无关的独立 npm 包**发布(零 DOM/Electron 依赖,可迁 Tauri/任意壳)
-2. CleanShot 式 **URL scheme API**(`snapmate://capture` 等),可供自动化与第三方集成
-3. **可回编辑的开放文件格式**(底图 + 标注 JSON,zip 打包),标注永远可改
-4. Windows / Linux 跨平台路线(架构预留,不作为首期验收)
+1. CleanShot 式 **URL scheme API**(`snapmate://capture` 等),可供自动化与第三方集成
+2. **可回编辑的开放文件格式**(底图 + 标注 JSON,zip 打包),标注永远可改
+
+以下两项按用户决定**不做**:`@snapmate/annotator` 作为独立 npm 包发布、Windows / Linux 跨平台路线。标注引擎仍保持零 DOM / Electron 依赖,但只作为本仓库内部包维护;应用只支持 macOS Apple Silicon。
 
 ## 功能清单与里程碑
 
@@ -46,7 +46,8 @@ SnapMate 复刻 CleanShot X 的核心体验:一键截屏 → 即时标注 → �
 | 权限引导 / 打包分发(DMG)| M5 | ✅ |
 | 自动更新 / 公证 | M5 | ⬜(没有开发者证书,当前为 ad-hoc 签名)|
 | URL scheme API | M6(超出项) | ⬜ |
-| annotator npm 包发布 | M6(超出项) | ⬜ |
+| ~~annotator npm 包发布~~(用户决定不做) | — | ❌ |
+| ~~Windows / Linux 跨平台~~(用户决定不做) | — | ❌ |
 | 可回编辑文件格式 + 查看器 | M6(超出项) | ⬜ |
 
 ✅ = 实现 + 真机 e2e 通过。e2e:`pnpm e2e` 47 条(开发版),`pnpm e2e:packaged` 49 条(打包版,额外验证原生助手随包分发与依赖归类)。

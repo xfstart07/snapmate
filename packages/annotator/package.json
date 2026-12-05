@@ -1,6 +1,7 @@
 {
   "name": "@snapmate/annotator",
   "version": "0.1.0",
+  "private": true,
   "description": "SnapMate 标注引擎:纯 TS,壳无关(零 DOM/Electron/Node 依赖)",
   "type": "module",
   "main": "src/index.ts",

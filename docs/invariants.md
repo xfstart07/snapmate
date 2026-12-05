@@ -124,3 +124,10 @@
 - 运行时依赖必须为空:electron-vite 已经把 `gifenc` / `@snapmate/*` 打进 `out/`,若写回 `dependencies`,electron-builder 会把它们的源码与测试原样塞进 asar。
 - **强制点**:`apps/desktop/src/main/resourcePath.ts`、`scripts/build-native.mjs`、`apps/desktop/electron-builder.cjs`、`apps/desktop/package.json`。
 - **证明**:`resourcePath.test.ts`(含源码守卫,突变验证过)、`e2e/packaged.spec.ts`(检查助手存在/可执行/minos、package.json 无 dependencies;`pnpm e2e:packaged` 49 条全绿)。真机:从 `open -a` 启动打包 .app,`lsappinfo` 报 `Foreground`,Dock tile 存在,AX 读到的菜单为 `SnapMate / 文件 / 编辑 / 窗口`。
+
+## 16. 项目范围:只做 macOS 应用,不发布 annotator npm 包
+
+- 用户 2026-12-05 明确决定:`@snapmate/annotator` 不作为独立 npm 包发布,Windows / Linux 跨平台路线也不做。
+- 这**不改变**架构边界:`packages/annotator` 仍是零 DOM / Electron / Node API 的纯 TS 引擎,只是只作为本仓库内部包维护。
+- 发布物只有 macOS Apple Silicon 的 DMG;新增功能不为跨平台预留抽象层。
+- **强制点**:`packages/annotator/package.json` 保持 private / workspace 依赖;`README.md` 的 200% 目标与路线图。
