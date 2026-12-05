@@ -10,6 +10,7 @@ export interface TrayHandlers {
   openLastRecording: () => void;
   openHistory: () => void;
   pinLastCapture: () => void;
+  openSettings: () => void;
 }
 
 /**
@@ -32,6 +33,7 @@ export function createTray(h: TrayHandlers): Tray {
       { type: 'separator' },
       { label: '历史记录', click: h.openHistory },
       { label: '贴图最近截图', click: h.pinLastCapture },
+      { label: '设置…', click: h.openSettings },
       { type: 'separator' },
       { label: `退出 ${APP_NAME}`, click: () => app.quit() },
     ]),

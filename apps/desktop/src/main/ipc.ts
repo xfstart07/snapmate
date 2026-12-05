@@ -8,18 +8,21 @@ import type {
   HistoryEntry,
   HistoryHit,
   RecordingResult,
+  Settings,
 } from '@snapmate/shared';
 import { captureDir } from './capture';
 import { copyFileToClipboard, saveCapture, saveFileAs, writeClipboardPng } from './export';
 import type { HistoryStore } from './history';
 import type { OcrService } from './ocr';
 import type { PinManager } from './pin';
+import type { SettingsStore } from './settings';
 import { matchesAll, parseQuery, snippetOf } from './textSearch';
 
 export interface IpcDeps {
   history: HistoryStore;
   pins: PinManager;
   ocr: OcrService;
+  settings: SettingsStore;
   showInEditor: (path: string) => void;
   stopRecording: () => Promise<RecordingResult>;
 }
@@ -47,7 +50,7 @@ export function searchHistory(history: HistoryStore, ocr: OcrService, q: string)
 }
 
 export function registerIpc(deps: IpcDeps): void {
-  const { history, pins, ocr, showInEditor, stopRecording } = deps;
+  const { history, pins, ocr, settings, showInEditor, stopRecording } = deps;
 
   ipcMain.handle('app:info', (): AppInfo => ({
     name: app.getName(),
@@ -131,6 +134,19 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle('history:search', (_e, q: string): HistoryEntry[] =>
     typeof q === 'string' ? searchHistory(history, ocr, q) : [],
   );
+
+  // 设置广播的唯一出口:store 落盘成功后通知所有窗口,handler 里不再重复发
+  settings.onChange((next) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      try {
+        if (!win.isDestroyed()) win.webContents.send('settings:changed', next);
+      } catch {
+        // 窗口正在销毁
+      }
+    }
+  });
+  ipcMain.handle('settings:get', (): Settings => settings.get());
+  ipcMain.handle('settings:set', (_e, patch: unknown): Settings => settings.update(patch));
 
   ipcMain.handle('import:history', (_e, path: string): HistoryEntry | null => {
     if (typeof path !== 'string' || !path) return null;

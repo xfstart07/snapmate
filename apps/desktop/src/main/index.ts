@@ -19,6 +19,8 @@ import {
 } from './permissions';
 import { PinManager } from './pin';
 import { RecorderService } from './recorder';
+import { SettingsStore } from './settings';
+import { openSettingsWindow } from './settingsWindow';
 import { registerShortcuts, unregisterShortcuts } from './shortcuts';
 import { Shield } from './shield';
 import type { PostedEvent } from './shieldProtocol';
@@ -48,6 +50,11 @@ if (isTest) {
   app.setPath('userData', dir);
 }
 const history = new HistoryStore({ trash: !isTest });
+// 测试数据目录已经指向 $TMPDIR/snapmate-e2e 之后再构造,设置文件也隔离在测试目录里
+const settings = new SettingsStore({
+  file: join(app.getPath('userData'), 'settings.json'),
+  log: (message) => console.error(`[snapmate] ${message}`),
+});
 const ocr = new OcrService({ dir: () => join(app.getPath('userData'), 'ocr') });
 
 // 历史是唯一的真相,OCR 文字索引只是它的派生数据:条目进来就排队识别,离开就作废。
@@ -289,7 +296,9 @@ async function runWindowCapture(): Promise<void> {
 app.setName(APP_NAME);
 
 app.whenReady().then(() => {
-  history.sweep();
+  history.sweep(settings.get().historyDays);
+  // 保留期改完立即生效:store 是唯一出口,这里只跟着最新的天数清理
+  settings.onChange(() => history.sweep(settings.get().historyDays));
   // 旧截图的 OCR 索引只补最近 50 张,更老的等搜索命中时再看需求
   for (const entry of history.list().slice(0, 50)) ocr.enqueue(entry.id, entry.path);
   editorWindow = createEditorWindow();
@@ -305,6 +314,7 @@ app.whenReady().then(() => {
     },
     openHistory,
     pinLastCapture,
+    openSettings: () => void openSettingsWindow(),
   });
   registerShortcuts({
     regionCapture: () => void runRegionCapture(),
@@ -315,6 +325,7 @@ app.whenReady().then(() => {
     history,
     pins,
     ocr,
+    settings,
     showInEditor,
     stopRecording,
   });
@@ -326,6 +337,9 @@ app.whenReady().then(() => {
       captureFullscreenToEditor: () => void captureFullscreenToEditor(),
       runWindowCapture: () => void runWindowCapture(),
       openHistory: () => openHistory(),
+      openSettings: () => void openSettingsWindow(),
+      getSettings: () => settings.get(),
+      setSettings: (patch: unknown) => settings.update(patch),
       pinLastCapture: () => pinLastCapture(),
       screenAccessGranted: () => screenAccessProbe(),
       mainWindowCount: () => BrowserWindow.getAllWindows().length,

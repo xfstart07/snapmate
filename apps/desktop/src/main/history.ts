@@ -14,14 +14,13 @@ import { app, nativeImage, shell } from 'electron';
 import { pngSize } from './png';
 import type { CaptureSource, HistoryEntry } from '@snapmate/shared';
 
-const RETAIN_DAYS = 30;
 const NAME_RE = /^([a-z]+)-(\d+)\.png$/;
 const SOURCES: ReadonlyArray<CaptureSource> = ['region', 'fullscreen', 'window', 'merge', 'import'];
 const THUMB_EDGE = 480;
 
 /**
  * 截图历史:文件即真相(userData/captures/<前缀>-<ts>.png),
- * 不引数据库——列表 = 目录扫描,保留 30 天滚动清理。
+ * 不引数据库——列表 = 目录扫描,保留期由设置决定并滚动清理。
  * 缩略图单独放 userData/thumbs,让历史页只解码小图,不把几十张 4K 原图塞进显存。
  */
 export class HistoryStore {
@@ -198,21 +197,26 @@ export class HistoryStore {
     rmSync(thumb, { force: true });
   }
 
-  /** 启动时清理超过保留期的截图,以及没有原图的孤儿缩略图 */
-  sweep(): void {
+  /**
+   * 清理超过保留期的截图,以及没有原图的孤儿缩略图。
+   * retainDays = 0 表示永久:不清用户内容,孤儿缩略图仍顺手清掉(它们不是历史记录)。
+   */
+  sweep(retainDays: number): void {
     const { dir, thumbs } = this.ensureDirs();
-    const cutoff = Date.now() - RETAIN_DAYS * 24 * 3600 * 1000;
     const expired: string[] = [];
-    for (const name of readdirSync(dir)) {
-      const full = join(dir, name);
-      try {
-        if (statSync(full).mtimeMs < cutoff) {
-          rmSync(full, { force: true });
-          rmSync(join(thumbs, name), { force: true });
-          expired.push(NAME_RE.exec(name)?.[2] ?? '');
+    if (retainDays > 0) {
+      const cutoff = Date.now() - retainDays * 24 * 3600 * 1000;
+      for (const name of readdirSync(dir)) {
+        const full = join(dir, name);
+        try {
+          if (statSync(full).mtimeMs < cutoff) {
+            rmSync(full, { force: true });
+            rmSync(join(thumbs, name), { force: true });
+            expired.push(NAME_RE.exec(name)?.[2] ?? '');
+          }
+        } catch {
+          // 忽略单个文件失败
         }
-      } catch {
-        // 忽略单个文件失败
       }
     }
     const ids = expired.filter(Boolean);
