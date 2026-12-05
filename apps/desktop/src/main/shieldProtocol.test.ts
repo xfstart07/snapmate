@@ -69,6 +69,8 @@ describe('parseShieldFrame', () => {
       '{"event":"enter","tag":1}',
       '{"event":"bogus","tag":"1"}',
       '{"event":"context","tag":"1","x":1}',
+      // scroll 只走 main→助手 的 post,助手不会上报它
+      '{"event":"scroll","tag":"1","amount":3}',
       // 应答字段类型不对
       '{"id":"1","ok":true}',
       '{"id":1,"ok":"yes"}',

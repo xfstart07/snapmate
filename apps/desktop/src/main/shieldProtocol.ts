@@ -46,7 +46,13 @@ export interface ShieldDragZone extends ShieldPanel {
   path: string;
 }
 
-export type PostedEvent = { type: 'move' | 'down' | 'up' | 'drag'; x: number; y: number };
+/**
+ * main → 助手的 post 事件。scroll 是 post-only(amount 为行数,正 = 向下翻页,
+ * Swift 侧 wheel1 取负):挡板转发路径里没有滚轮,所以不进 toInputSpec。
+ */
+export type PostedEvent =
+  | { type: 'move' | 'down' | 'up' | 'drag'; x: number; y: number }
+  | { type: 'scroll'; amount: number };
 
 /** 转发给 webContents.sendInputEvent 的形状(electron 的 MouseInputEvent 子集) */
 export interface InputSpec {

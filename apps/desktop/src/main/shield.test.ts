@@ -455,4 +455,16 @@ describe('Shield 测试通道', () => {
     });
     await expect(second.shield.post([{ type: 'move', x: 3, y: 4 }])).resolves.toEqual({ ok: true });
   });
+
+  it('post 接受 scroll 事件:JSON 原样透传给助手,应答落定 ok', async () => {
+    const { shield, transports } = setup({
+      spawn: (list) => spawnInto(list, (t) => (t.responder = okReply)),
+    });
+    await expect(shield.post([{ type: 'scroll', amount: 3 }])).resolves.toEqual({ ok: true });
+    expect(transports[0].sent.at(-1)).toEqual({
+      id: 1,
+      cmd: 'post',
+      events: [{ type: 'scroll', amount: 3 }],
+    });
+  });
 });

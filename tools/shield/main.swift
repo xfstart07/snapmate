@@ -334,10 +334,11 @@ final class Controller: NSObject, NSApplicationDelegate {
         panels.append(panel)
     }
 
-    // MARK: - post(仅测试用):投递真实 CGEvent
+    // MARK: - post:投递真实 CGEvent(e2e 自检与滚动截图的自动滚动)
 
     private enum Posted {
         case mouse(CGEventType, CGPoint)
+        case scroll(Double)
     }
 
     private func post(_ obj: [String: Any], id: Int) {
@@ -362,6 +363,9 @@ final class Controller: NSObject, NSApplicationDelegate {
                     : kind == "drag" ? .leftMouseDragged
                     : .mouseMoved
                 plan.append(.mouse(type, CGPoint(x: x, y: y)))
+            case "scroll":
+                guard let amount = number(item["amount"]) else { continue }
+                plan.append(.scroll(amount))
             default:
                 continue
             }
@@ -382,6 +386,14 @@ final class Controller: NSObject, NSApplicationDelegate {
                 CGEvent(
                     mouseEventSource: source, mouseType: type, mouseCursorPosition: at,
                     mouseButton: .left, // move 会忽略按钮
+                )?.post(tap: .cghidEventTap)
+            case .scroll(let amount):
+                // 正 amount = 内容上移(向下翻页),所以 wheel1 取负;方向以真机 e2e 为准,错了翻这个负号
+                // wheel1 是 Int32 行数:先取整再夹进范围,离谱的 amount 不能崩掉助手(挡板会跟着进程消失)
+                let lines = Int32(max(-4096, min(4096, (-amount).rounded())))
+                CGEvent(
+                    scrollWheelEvent2Source: source, units: .line, wheelCount: 1,
+                    wheel1: lines, wheel2: 0, wheel3: 0
                 )?.post(tap: .cghidEventTap)
             }
             Thread.sleep(forTimeInterval: 0.015)
