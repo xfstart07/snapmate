@@ -100,7 +100,13 @@ export class Shield {
   private origins = new Map<string, { x: number; y: number }>();
   private coveredFlag = false;
   private disposed = false;
-  /** 每次 uncover/dispose 自增;cover 在飞时发生过它们,回来的应答不能再点亮 covered */
+  /**
+   * 当前挡住屏幕的 owner('overlay' / 'hud')。后发起的 cover 接管挡板,
+   * 之前 owner 的 uncover 变成无操作 —— 否则 HUD 自动收起会拆掉新一轮选区刚盖上的挡板,
+   * 选区失去保护后真实点击会激活应用(2026-12-05 真机复现)。
+   */
+  private owner: string | null = null;
+  /** 每次 cover/uncover/dispose 自增;在飞的旧请求回来时不能改写新状态 */
   private epoch = 0;
 
   constructor(options: ShieldOptions) {
@@ -136,6 +142,7 @@ export class Shield {
     this.transport = null;
     // 进程没了,它的窗口也一起没了;下一次 cover 会重新拉起
     this.coveredFlag = false;
+    this.owner = null;
     this.settle(null);
     this.log(`挡板助手已退出(code ${code ?? '?'})`);
   }
@@ -172,12 +179,21 @@ export class Shield {
   }
 
   /** 助手缺失、启动失败、超时、应答失败都返回 false;成功返回 true */
-  async cover(panels: ShieldPanel[], cursor: ShieldCursor = 'crosshair'): Promise<boolean> {
-    const epoch = this.epoch;
+  async cover(
+    panels: ShieldPanel[],
+    cursor: ShieldCursor = 'crosshair',
+    owner = 'anonymous',
+  ): Promise<boolean> {
+    // 后发起的 cover 立刻接管:在飞的旧 cover 应答靠 epoch 失效,旧 owner 的 uncover 也会被忽略
+    this.owner = owner;
+    const epoch = ++this.epoch;
     const reply = await this.request((id) => JSON.stringify({ id, cmd: 'cover', panels, cursor }));
     const ok = reply?.ok === true;
-    if (epoch !== this.epoch) return ok; // 请求在飞时已被 uncover/dispose:不再改状态
+    if (epoch !== this.epoch) return ok; // 请求在飞时已被新的 cover/uncover/dispose 接管
     this.coveredFlag = ok;
+    // 明确失败(助手回了 ok:false)才清 owner;没应答 / 超时状态未知,
+    // 保留 owner 让匹配的 uncover 仍能发出去收拾可能已经建好的透明面板
+    if (reply !== null && !ok && this.owner === owner) this.owner = null;
     if (ok) {
       this.origins.clear();
       for (const panel of panels) this.origins.set(panel.tag, { x: panel.x, y: panel.y });
@@ -196,9 +212,14 @@ export class Shield {
     return reply?.ok === true;
   }
 
-  /** 幂等;没盖着时直接结束。失败也不抛:助手不在时挡板已随进程消失 */
-  async uncover(): Promise<void> {
+  /**
+   * 收起挡板。传 owner 时只在它仍是当前拥有者时生效;不传是强制收起(展示前清场、退出)。
+   * 幂等;没盖着时直接结束。失败也不抛:助手不在时挡板已随进程消失。
+   */
+  async uncover(owner?: string): Promise<void> {
+    if (owner !== undefined && this.owner !== owner) return;
     this.epoch += 1;
+    this.owner = null;
     this.coveredFlag = false;
     this.origins.clear();
     const transport = this.transport;
@@ -299,6 +320,7 @@ export class Shield {
     const transport = this.transport;
     this.transport = null;
     this.coveredFlag = false;
+    this.owner = null;
     this.origins.clear();
     this.settle(null);
     if (!transport || transport.exited) return;

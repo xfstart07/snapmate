@@ -322,6 +322,30 @@ test('焦点恢复:截图前本应用在前台,HUD 出现后前台仍是本进�
     .toBe(me);
 });
 
+test('HUD 的自动收起不会拆掉新一轮选区的挡板', async ({ app }) => {
+  await editorPage(app);
+  await skipWithoutScreenAccess(app);
+  await startRegion(app);
+  await waitForHud(app);
+  await requireHudShield(app);
+
+  // 复制后 HUD 进入 feedback,1.6 秒后自己收起。趁这期间开下一次选区:
+  // 挡板此时归选区所有,HUD 迟到的 uncover 不能把选区扒光(真机上会因此激活应用)
+  await hook(app, 'hudAction', 'copy');
+  await hook(app, 'runRegionCapture');
+  const overlay = await app.waitForEvent('window');
+  await overlay.waitForSelector('#bg');
+  await expect.poll(() => hook(app, 'shieldCovered'), { timeout: 5000 }).toBe(true);
+
+  // 等过 HUD 的 feedback 与收起时间,挡板必须仍是选区的
+  await new Promise((resolve) => setTimeout(resolve, 2200));
+  expect(await hook(app, 'shieldCovered')).toBe(true);
+  expect(await hook(app, 'hudVisible')).toBe(false);
+
+  await overlay.keyboard.press('Escape').catch(() => {});
+  await expect.poll(() => hook(app, 'shieldCovered'), { timeout: 5000 }).toBe(false);
+});
+
 test('HUD 模式下历史页开着,新截图也会出现在列表里', async ({ app }) => {
   await editorPage(app);
   await skipWithoutScreenAccess(app);

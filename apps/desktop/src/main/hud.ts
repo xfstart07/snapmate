@@ -210,7 +210,7 @@ export class HudManager {
 
     let covered = false;
     try {
-      covered = (await this.shield?.cover([{ tag: HUD_TAG, ...bounds }], 'arrow')) ?? false;
+      covered = (await this.shield?.cover([{ tag: HUD_TAG, ...bounds }], 'arrow', HUD_TAG)) ?? false;
     } catch (err) {
       this.log(`HUD 挡板覆盖失败: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -309,7 +309,7 @@ export class HudManager {
         this.log(`HUD 窗口收起失败: ${err instanceof Error ? err.message : String(err)}`);
       }
       try {
-        await this.shield?.uncover();
+        await this.shield?.uncover(HUD_TAG);
       } catch (err) {
         this.log(`HUD 挡板收起失败: ${err instanceof Error ? err.message : String(err)}`);
       }

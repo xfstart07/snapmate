@@ -74,7 +74,7 @@ export class OverlayManager {
   private closeAll(): void {
     // 挡板先收:它的面板必须和选区窗口一起消失,否则会变成挡在别的窗口上的透明黑幕。
     // 不等应答:助手侧 uncover 幂等,进程没了面板也随进程消失
-    void this.shield?.uncover().catch((err: unknown) => {
+    void this.shield?.uncover('overlay').catch((err: unknown) => {
       console.error('[snapmate] 收起挡板失败:', err);
     });
     for (const w of this.windows) w.destroy();
@@ -150,7 +150,7 @@ export class OverlayManager {
       // 全部窗口就位后一起盖上挡板:窗口逐个出现时,先出现的那个已经能收到真实鼠标
       if (this.shield) {
         const panels = displays.map((d) => ({ tag: String(d.id), ...d.bounds }));
-        const covered = await this.shield.cover(panels, 'crosshair');
+        const covered = await this.shield.cover(panels, 'crosshair', 'overlay');
         // 还在等 cover 时用户就按了 Esc:那不算挡板失败,不用吓唬人
         if (!covered && this.pending) {
           console.error(

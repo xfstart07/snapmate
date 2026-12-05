@@ -212,6 +212,51 @@ describe('Shield 进程生命周期', () => {
   });
 });
 
+describe('Shield 挡板所有权', () => {
+  it('后发起的 cover 接管;旧 owner 的 uncover 不会拆掉新挡板', async () => {
+    const { shield, transports } = setup();
+    await expect(shield.cover([primary], 'crosshair', 'overlay')).resolves.toBe(true);
+    await expect(shield.cover([primary], 'arrow', 'hud')).resolves.toBe(true);
+
+    // HUD 自动收起晚到:此时挡板归新一轮选区,uncover 必须是无操作
+    await shield.uncover('overlay');
+    expect(transports[0].sent.map((request) => request['cmd'])).toEqual(['cover', 'cover']);
+    expect(shield.covered).toBe(true);
+
+    await shield.uncover('hud');
+    expect(transports[0].sent.at(-1)?.['cmd']).toBe('uncover');
+    expect(shield.covered).toBe(false);
+  });
+
+  it('cover 在飞时被新的 cover 接管:迟到的旧应答不改状态', async () => {
+    let respond = false;
+    const { shield } = setup({
+      spawn: (list) =>
+        spawnInto(list, (t) => {
+          t.responder = (request) =>
+            respond && request['cmd'] === 'cover'
+              ? JSON.stringify({ id: request['id'], ok: true })
+              : null;
+        }),
+    });
+    const stale = shield.cover([primary], 'crosshair', 'overlay');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    respond = true;
+    await expect(shield.cover([primary], 'arrow', 'hud')).resolves.toBe(true);
+    await expect(stale).resolves.toBe(false); // 超时落定,但不把新挡板的状态改掉
+    expect(shield.covered).toBe(true);
+  });
+
+  it('不传 owner 的 uncover 是强制收起,对任何 owner 都生效', async () => {
+    const { shield } = setup();
+    await shield.cover([primary], 'crosshair', 'overlay');
+    await shield.uncover();
+    expect(shield.covered).toBe(false);
+    // 已被强制收起,旧 owner 再收一次也没有副作用
+    await shield.uncover('overlay');
+  });
+});
+
 describe('Shield 输入分发', () => {
   function dispatched(shield: Shield) {
     const received: Array<{ tag: string; input: InputSpec }> = [];
