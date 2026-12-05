@@ -190,10 +190,17 @@ export class Shield {
     this.epoch += 1;
     this.coveredFlag = false;
     this.origins.clear();
-    if (!this.transport || this.transport.exited) return;
+    const transport = this.transport;
+    if (!transport || transport.exited) return;
     // 即使以为没盖着也发一次:上次 cover 可能应答丢失但助手其实已建好挡板,
     // 多收起一次没有代价(助手侧幂等)
-    await this.request((id) => JSON.stringify({ id, cmd: 'uncover' }));
+    const reply = await this.request((id) => JSON.stringify({ id, cmd: 'uncover' }));
+    // 没拿到应答:助手可能仍盖着全透明的面板,整块屏幕都会收不到鼠标。
+    // 杀掉助手让面板随进程消失,是这种情况唯一可靠的收尾。
+    if (!reply && this.transport === transport && !transport.exited) {
+      this.log('挡板助手没有应答收起请求,结束进程');
+      this.killTransport();
+    }
   }
 
   onInput(handler: (tag: string, input: InputSpec) => void): void {
@@ -240,22 +247,25 @@ export class Shield {
     return typeof reply?.trusted === 'boolean' ? reply.trusted : null;
   }
 
-  /** 同步结束进程,可重复调用,永不抛出 */
-  dispose(): void {
-    this.disposed = true;
-    this.epoch += 1;
-    this.settle(null);
+  /** 同步结束进程:挡板面板随进程消失。可重复调用,永不抛出 */
+  private killTransport(): void {
     const transport = this.transport;
     this.transport = null;
     this.coveredFlag = false;
     this.origins.clear();
-    if (transport && !transport.exited) {
-      try {
-        transport.kill();
-      } catch {
-        // 进程已经不在,没什么可收拾的
-      }
+    this.settle(null);
+    if (!transport || transport.exited) return;
+    try {
+      transport.kill();
+    } catch {
+      // 进程已经不在,没什么可收拾的
     }
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.epoch += 1;
+    this.killTransport();
   }
 }
 

@@ -151,7 +151,8 @@ export class OverlayManager {
       if (this.shield) {
         const panels = displays.map((d) => ({ tag: String(d.id), ...d.bounds }));
         const covered = await this.shield.cover(panels, 'crosshair');
-        if (!covered) {
+        // 还在等 cover 时用户就按了 Esc:那不算挡板失败,不用吓唬人
+        if (!covered && this.pending) {
           console.error(
             '[snapmate] 指针挡板不可用,本次选区会抢走前台应用的焦点;运行 pnpm build:native 后重试',
           );

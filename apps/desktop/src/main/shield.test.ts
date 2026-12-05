@@ -148,6 +148,25 @@ describe('Shield 进程生命周期', () => {
     expect(shield.covered).toBe(false);
     await expect(shield.uncover()).resolves.toBeUndefined();
     expect(transports[0].sent.filter((line) => line.cmd === 'uncover')).toHaveLength(2);
+    // 正常应答的收起不杀助手:下一次选区还要用它
+    expect(transports[0].exited).toBe(false);
+  });
+
+  it('uncover 没有应答:结束助手进程(面板不能留成透明黑幕),下一次 cover 重新拉起', async () => {
+    const { shield, transports } = setup({
+      timeoutMs: 25,
+      spawn: (list) => spawnInto(list, (t) => (t.responder = okReply)),
+    });
+    await shield.cover([primary]);
+    transports[0].responder = (req) => (req['cmd'] === 'uncover' ? null : okReply(req));
+
+    await expect(shield.uncover()).resolves.toBeUndefined();
+    expect(transports[0].exited).toBe(true);
+    expect(shield.covered).toBe(false);
+
+    await expect(shield.cover([primary])).resolves.toBe(true);
+    expect(transports).toHaveLength(2);
+    expect(shield.covered).toBe(true);
   });
 
   it('dispose:同步结束进程,重复调用与后续调用都不抛', async () => {
