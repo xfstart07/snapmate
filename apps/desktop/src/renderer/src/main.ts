@@ -1140,9 +1140,9 @@ function buildBgPanel(): void {
   el.bgPanel.innerHTML = '';
 
   const head = document.createElement('div');
-  head.className = 'bg-head';
+  head.className = 'panel-head';
   const title = document.createElement('span');
-  title.className = 'bg-title';
+  title.className = 'panel-title';
   title.textContent = '背景';
   const reset = document.createElement('button');
   reset.type = 'button';
@@ -1151,11 +1151,14 @@ function buildBgPanel(): void {
   reset.dataset.tip = '移除背景';
   reset.textContent = '原图';
   reset.addEventListener('click', () => removeBg());
-  head.append(title, reset);
+  const headActions = document.createElement('div');
+  headActions.className = 'panel-actions';
+  headActions.appendChild(reset);
+  head.append(title, headActions);
   el.bgPanel.appendChild(head);
 
   const seg = document.createElement('div');
-  seg.className = 'bg-seg';
+  seg.className = 'seg';
   for (const [kind, label] of [
     ['gradient', '渐变'],
     ['wallpaper', '壁纸'],
@@ -1163,7 +1166,7 @@ function buildBgPanel(): void {
   ] as const) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'bg-seg-btn';
+    button.className = 'seg-item';
     button.id = `bg-tab-${kind}`;
     button.textContent = label;
     button.addEventListener('click', () => {

@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
     "e2e": "node ../../scripts/build-native.mjs && electron-vite build && playwright test",
-    "e2e:packaged": "node ../../scripts/build-native.mjs && electron-vite build && electron-builder --mac dir --publish never && SNAPMATE_E2E_EXECUTABLE=\"$PWD/dist/mac-arm64/SnapMate.app/Contents/MacOS/SnapMate\" playwright test"
+    "e2e:packaged": "node ../../scripts/build-native.mjs && electron-vite build && electron-builder --mac dir --publish never && SNAPMATE_E2E_EXECUTABLE=\"$PWD/dist/mac-arm64/SnapMate.app/Contents/MacOS/SnapMate\" playwright test",
+    "visual:audit": "electron-vite build && playwright test --config playwright.visual.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

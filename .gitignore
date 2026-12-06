@@ -7,3 +7,4 @@ apps/desktop/native/
 test-results/
 playwright-report/
 blob-report/
+docs/visual-audit/

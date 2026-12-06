@@ -25,6 +25,14 @@ pnpm dev / build / test / e2e / typecheck
 
 实现 + 测试证明 + 真机验证,三者齐备才算完成。提交前跑 `pnpm typecheck && pnpm test`。e2e 因权限跳过时,必须在输出中显式说明,不得静默。
 
+## e2e 执行策略(用户明确要求:不要每次全量)
+
+- 开发中只跑受影响的 spec:改标注/渲染跑 `annotation/effects`;改 HUD 跑 `hud`;改历史跑 `history/workflow`;改焦点/挡板跑 `focus`;改设置跑 `settings`;改窗口/打包跑 `smoke/packaged`。
+- 每个功能单元收尾:必跑 `pnpm typecheck && pnpm test` + 相关 spec。
+- 阶段收尾(一组相关窗口做完)或改动横跨多个窗口时:跑一次全量 `pnpm e2e`。
+- 发布/打包前:跑全量 `pnpm e2e:packaged` + DMG 校验;平时不重复全量。
+- UI 变更仍需真机截图;截图流程见 `docs/visual-audit.md`。
+
 ## 质量铁律(用户明确要求:200% 于 CleanShot)
 
 1. 功能不是"能跑"就完:对齐 CleanShot 的交互细节(工具条出现方式、子面板、快捷键、Esc/Enter 语义),每期再叠加超出项。
