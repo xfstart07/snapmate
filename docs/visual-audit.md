@@ -47,7 +47,7 @@ pnpm --filter snapmate-desktop visual:audit
 - capture center:M-89 已完成(六入口 + 去向 + 最近截图);剩余是比例锁定/尺寸输入的选区增强
 - 编辑器:选择/层级/属性编辑、工具条分组、100% 缩放、Drag Me、Done/分享占位已落地;余下是工具条细节与动效打磨
 - 背景:M-91 已完成。预设网格放大、模糊底图提饱和、空状态与 aria-pressed 齐备;样张见下节
-- HUD:M-92、历史:M-93、Pin:M-95、OCR:M-94 均已完成;M7 的窗口重做只剩 M-97 对标拆解
+- HUD:M-92、历史:M-93、Pin:M-95、OCR:M-94 均已完成;M-97 对标拆解也已收口,M7 视觉重生完成
 
 ## 2026-12-06 · 基线(Design System 2.0 落地当天)
 
