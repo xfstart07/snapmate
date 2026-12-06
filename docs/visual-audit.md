@@ -122,7 +122,7 @@ pnpm --filter snapmate-desktop visual:audit
 - 控制条加 `setContentProtection(true)`,与 `--exclude-pid` 双保险。
 - 麦克风首次开启时走 `systemPreferences.askForMediaAccess`;未授权时继续录制并在日志里说明,不阻断。
 
-验证状态(2026-12-06 17:10):摄像头气泡已在真实录屏帧里确认——圆形透明、不再有不透明方块(`recording-overlays.png`)。输入叠加层的点击/按键渲染由 e2e 的 DOM 断言覆盖;真实帧里涟漪/键帽的抽帧需在对的时间点截取(AVAssetImageGenerator 默认容差会回退到首帧),待下次解锁重录时补。
+验证状态(2026-12-06 18:45,解锁后重录):摄像头气泡与输入叠加层都已在真实录屏帧里确认。按 0.5s 零容差抽帧,可见选区中心 (320,240) 的白色点击环、底部中央的深色 ⌘K 键帽,摄像头气泡圆形透明、无灰方块(`recording-overlays.png`、`recording-inputs.png`)。抽帧必须用 `AVAssetImageGenerator` 的零容差,默认容差会回退到首个关键帧,导致叠加层"看不见"。打包版全量 e2e 77/77。
 
 ## 2026-12-06 · M-82 设置面板 2.0 / 快捷键 / 格式 / 权限引导
 
