@@ -287,15 +287,15 @@ describe('M2:区域效果与背景', () => {
     expect(ctx.calls.some((c) => c === 'setLineDash')).toBe(false); // 非草稿态不画虚线框
   });
 
-  it('spotlight:外矩形 + 挖洞,一次 evenodd 填充', () => {
+  it('spotlight:视口裁剪 + 外矩形 + 挖洞,一次 evenodd 填充', () => {
     const doc = createDoc('k', { width: 800, height: 600 });
     doc.shapes.push(region('s1', 'spotlight'));
     const ctx = mockCtx();
     renderDoc(ctx, doc, () => ({}));
     const fillIdx = ctx.calls.indexOf('fill');
     expect(fillIdx).toBeGreaterThan(ctx.calls.indexOf('drawImage'));
-    // rect ×2(外框 + 挖洞)
-    expect(ctx.calls.slice(0, fillIdx).filter((c) => c === 'rect').length).toBe(2);
+    // rect ×3:视口裁剪 + 外框 + 挖洞
+    expect(ctx.calls.slice(0, fillIdx).filter((c) => c === 'rect').length).toBe(3);
   });
 
   it('普通形状在 spotlight 之后绘制(z 序)', () => {

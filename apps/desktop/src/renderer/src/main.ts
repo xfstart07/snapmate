@@ -12,18 +12,26 @@ import {
   type Rect,
   type Shape,
   type ShapeKind,
+  type SpotlightBlend,
 } from '@snapmate/annotator';
 import type { CaptureMode, SnapmateBridge } from '@snapmate/shared';
 import { iconSvg, type IconName } from '../shared/icons';
 import {
   FONT_CHOICES,
+  MAX_EFFECT_STRENGTH,
   MAX_FONT_SIZE,
   MAX_MAG_STROKE,
   MAX_MAG_ZOOM,
+  MAX_SPOTLIGHT_DIM,
+  MAX_SPOTLIGHT_FEATHER,
+  MAX_SPOTLIGHT_STROKE,
   MAX_TEXT_RADIUS,
+  MIN_EFFECT_STRENGTH,
   MIN_FONT_SIZE,
+  MIN_SPOTLIGHT_DIM,
   PALETTE,
   SHAPE_TOOLS,
+  SPOTLIGHT_BLENDS,
   STROKE_WIDTH_COUNT,
   TEXT_BACKGROUNDS,
   TOOL_SETTINGS_KEY,
@@ -432,9 +440,9 @@ function sep(): HTMLDivElement {
   return d;
 }
 
-type OptionKind = 'color' | 'width' | 'text' | 'counter' | 'magnifier';
+type OptionKind = 'color' | 'width' | 'text' | 'counter' | 'magnifier' | 'spotlight' | 'effect';
 
-/** 每个工具显示哪些属性;effects 的属性等下一批补,先不摆无效控件 */
+/** 每个工具显示哪些上下文属性 */
 const TOOL_OPTIONS: Record<Tool, OptionKind[]> = {
   arrow: ['color', 'width'],
   rect: ['color', 'width'],
@@ -445,9 +453,9 @@ const TOOL_OPTIONS: Record<Tool, OptionKind[]> = {
   text: ['color', 'text'],
   counter: ['color', 'counter'],
   magnifier: ['color', 'magnifier'],
-  blur: [],
-  pixelate: [],
-  spotlight: [],
+  spotlight: ['color', 'spotlight'],
+  blur: ['effect'],
+  pixelate: ['effect'],
   crop: [],
 };
 
@@ -508,6 +516,7 @@ function buildSizeRange(
   onChange: (value: number) => void,
   min = MIN_FONT_SIZE,
   max = MAX_FONT_SIZE,
+  format: (value: number) => string = String,
 ): HTMLDivElement {
   const wrap = document.createElement('div');
   wrap.className = 'opt-range';
@@ -520,10 +529,10 @@ function buildSizeRange(
   input.value = String(value);
   const out = document.createElement('span');
   out.className = 'opt-value';
-  out.textContent = String(value);
+  out.textContent = format(value);
   input.addEventListener('input', () => {
     const next = Number(input.value);
-    out.textContent = String(next);
+    out.textContent = format(next);
     onChange(next);
     requestRender();
   });
@@ -676,6 +685,110 @@ function buildMagnifierOptions(): HTMLDivElement {
   return wrap;
 }
 
+const BLEND_LABELS: Record<SpotlightBlend, string> = {
+  normal: '正常',
+  multiply: '正片叠底',
+  'soft-light': '柔光',
+  screen: '滤色',
+};
+
+function buildSpotlightOptions(): HTMLDivElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'opt-group';
+
+  wrap.append(optionLabel('强度'));
+  wrap.appendChild(
+    buildSizeRange(
+      'opt-spot-dim',
+      Math.round(settings.spotlight.dim * 100),
+      (value) => {
+        settings.spotlight.dim = value / 100;
+        persistSettings();
+      },
+      Math.round(MIN_SPOTLIGHT_DIM * 100),
+      Math.round(MAX_SPOTLIGHT_DIM * 100),
+      (value) => `${value}%`,
+    ),
+  );
+
+  wrap.append(optionLabel('描边'));
+  wrap.appendChild(
+    buildSizeRange(
+      'opt-spot-stroke',
+      settings.spotlight.strokeWidth,
+      (value) => {
+        settings.spotlight.strokeWidth = value;
+        persistSettings();
+      },
+      0,
+      MAX_SPOTLIGHT_STROKE,
+      (value) => `${value}px`,
+    ),
+  );
+
+  wrap.append(optionLabel('羽化'));
+  wrap.appendChild(
+    buildSizeRange(
+      'opt-spot-feather',
+      settings.spotlight.feather,
+      (value) => {
+        settings.spotlight.feather = value;
+        persistSettings();
+      },
+      0,
+      MAX_SPOTLIGHT_FEATHER,
+      (value) => `${value}px`,
+    ),
+  );
+
+  wrap.append(optionLabel('混合'));
+  const blend = document.createElement('select');
+  blend.className = 'opt-select';
+  blend.id = 'opt-spot-blend';
+  for (const value of SPOTLIGHT_BLENDS) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = BLEND_LABELS[value];
+    blend.appendChild(option);
+  }
+  blend.value = settings.spotlight.blend;
+  blend.addEventListener('change', () => {
+    const next = SPOTLIGHT_BLENDS.find((value) => value === blend.value);
+    if (!next) return;
+    settings.spotlight.blend = next;
+    persistSettings();
+    requestRender();
+  });
+  wrap.appendChild(blend);
+  return wrap;
+}
+
+function buildEffectOptions(): HTMLDivElement {
+  const isBlur = tool === 'blur';
+  const wrap = document.createElement('div');
+  wrap.className = 'opt-group';
+  wrap.append(optionLabel('强度'));
+  wrap.appendChild(
+    buildSizeRange(
+      'opt-effect-strength',
+      isBlur ? settings.effects.blur : settings.effects.pixelate,
+      (value) => {
+        if (isBlur) settings.effects.blur = value;
+        else settings.effects.pixelate = value;
+        persistSettings();
+      },
+      MIN_EFFECT_STRENGTH,
+      MAX_EFFECT_STRENGTH,
+      (value) => `${value}x`,
+    ),
+  );
+  const hint = document.createElement('span');
+  hint.className = 'opt-hint';
+  hint.textContent = isBlur ? '框选区域模糊 · 强度按工具记忆' : '框选区域打码 · 强度按工具记忆';
+  wrap.appendChild(hint);
+  return wrap;
+}
+
 function buildToolOptions(): void {
   el.toolOptions.innerHTML = '';
   for (const kind of TOOL_OPTIONS[tool]) {
@@ -683,7 +796,9 @@ function buildToolOptions(): void {
     else if (kind === 'width') el.toolOptions.appendChild(buildWidthOptions());
     else if (kind === 'text') el.toolOptions.appendChild(buildTextOptions());
     else if (kind === 'counter') el.toolOptions.appendChild(buildCounterOptions());
-    else el.toolOptions.appendChild(buildMagnifierOptions());
+    else if (kind === 'magnifier') el.toolOptions.appendChild(buildMagnifierOptions());
+    else if (kind === 'spotlight') el.toolOptions.appendChild(buildSpotlightOptions());
+    else el.toolOptions.appendChild(buildEffectOptions());
   }
   updateUiState();
 }
@@ -851,6 +966,15 @@ function beginDraft(pos: { x: number; y: number }): void {
     shape.zoom = settings.magnifier.zoom;
     shape.lensShape = settings.magnifier.lensShape;
     shape.strokeWidth = settings.magnifier.strokeWidth;
+  }
+  if (tool === 'spotlight') {
+    shape.dim = settings.spotlight.dim;
+    shape.feather = settings.spotlight.feather;
+    shape.strokeWidth = settings.spotlight.strokeWidth;
+    shape.blend = settings.spotlight.blend;
+  }
+  if (tool === 'blur' || tool === 'pixelate') {
+    shape.strength = settings.effects[tool];
   }
   draft = shape;
 }

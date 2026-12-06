@@ -42,6 +42,9 @@ export type ShapeKind =
   | 'spotlight'
   | 'magnifier';
 
+/** 聚光灯压暗层的混合模式;'normal' 对应 canvas 的 source-over */
+export type SpotlightBlend = 'normal' | 'multiply' | 'soft-light' | 'screen';
+
 export interface Shape {
   id: string;
   kind: ShapeKind;
@@ -66,6 +69,14 @@ export interface Shape {
   zoom?: number;
   /** 放大镜形状 */
   lensShape?: 'circle' | 'square';
+  /** 聚光灯:区域外压暗强度 0~1 */
+  dim?: number;
+  /** 聚光灯:压暗边缘羽化(文档单位);缺省 0 = 硬边 */
+  feather?: number;
+  /** 聚光灯:压暗层混合模式 */
+  blend?: SpotlightBlend;
+  /** 模糊/像素化:强度倍数(缺省 1) */
+  strength?: number;
   color?: string;
   strokeWidth?: number;
   counterValue?: number;

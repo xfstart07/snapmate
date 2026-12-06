@@ -65,6 +65,14 @@ const shape = fc.record({
   color: fc.option(fc.constantFrom('#ffffff', '#ff5f57', '#2ea44f'), { nil: undefined }),
   strokeWidth: fc.option(fc.integer({ min: 1, max: 40 }), { nil: undefined }),
   counterValue: fc.option(fc.integer({ min: 1, max: 99 }), { nil: undefined }),
+  zoom: fc.option(fc.double({ min: 1, max: 4, noNaN: true }), { nil: undefined }),
+  lensShape: fc.option(fc.constantFrom('circle', 'square'), { nil: undefined }),
+  dim: fc.option(fc.double({ min: 0, max: 1, noNaN: true }), { nil: undefined }),
+  feather: fc.option(fc.integer({ min: 0, max: 60 }), { nil: undefined }),
+  blend: fc.option(fc.constantFrom('normal', 'multiply', 'soft-light', 'screen'), {
+    nil: undefined,
+  }),
+  strength: fc.option(fc.integer({ min: 1, max: 4 }), { nil: undefined }),
 });
 
 function docArb(): fc.Arbitrary<Doc> {

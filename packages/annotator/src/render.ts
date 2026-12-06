@@ -5,6 +5,7 @@ import {
   type Point,
   type Rect,
   type Shape,
+  type SpotlightBlend,
 } from './index';
 
 
@@ -82,7 +83,14 @@ const DEFAULT_COLOR = '#ff453a';
 const DEFAULT_STROKE_WIDTH = 3;
 const TEXT_FONT_SIZE = 16;
 const DEFAULT_TEXT_FONT = '-apple-system, BlinkMacSystemFont, sans-serif';
-const SPOTLIGHT_DIM = 'rgba(8, 10, 14, 0.68)';
+const SPOTLIGHT_RGB = '8, 10, 14';
+const SPOTLIGHT_DIM = 0.6;
+const SPOTLIGHT_BLEND: Record<SpotlightBlend, string> = {
+  normal: 'source-over',
+  multiply: 'multiply',
+  'soft-light': 'soft-light',
+  screen: 'screen',
+};
 const LENS_RADIUS = 8;
 
 const EFFECT_KINDS = new Set<Shape['kind']>(['blur', 'pixelate', 'spotlight']);
@@ -324,7 +332,8 @@ function drawEffect(
   ctx.rect(r.x, r.y, r.width, r.height);
   ctx.clip();
   if (s.kind === 'blur') {
-    const radius = Math.max(6, Math.round(doc.size.width / 120));
+    const strength = Math.min(4, Math.max(1, s.strength ?? 1));
+    const radius = Math.max(6, Math.round((doc.size.width / 120) * strength));
     // 多画出区域边缘一圈,避免 clip 边缘采样发白
     const m = radius * 2;
     ctx.filter = `blur(${radius}px)`;
@@ -341,7 +350,8 @@ function drawEffect(
     );
   } else {
     // 像素化:缩小再放大(借主画布做中间面),平滑关掉出马赛克
-    const block = Math.max(10, Math.round(doc.size.width / 140));
+    const strength = Math.min(4, Math.max(1, s.strength ?? 1));
+    const block = Math.max(10, Math.round((doc.size.width / 140) * strength));
     const smallW = Math.max(1, Math.round(r.width / block));
     const smallH = Math.max(1, Math.round(r.height / block));
     ctx.imageSmoothingEnabled = true;
@@ -352,18 +362,60 @@ function drawEffect(
   ctx.restore();
 }
 
-/** Spotlight:全图压暗,挖亮所有 spotlight 区域 */
-function drawSpotlightDim(ctx: Ctx2D, spots: Shape[], doc: Doc): void {
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(0, 0, doc.size.width, doc.size.height);
+interface SpotlightGroup {
+  dim: number;
+  feather: number;
+  blend: SpotlightBlend;
+  spots: Shape[];
+}
+
+/** Spotlight:全图压暗,挖亮所有聚光灯区域;同款样式共用一个压暗层,避免叠加 */
+function drawSpotlight(ctx: Ctx2D, spots: Shape[], view: Rect): void {
+  const groups: SpotlightGroup[] = [];
+  for (const s of spots) {
+    const dim = s.dim ?? SPOTLIGHT_DIM;
+    const feather = s.feather ?? 0;
+    const blend = s.blend ?? 'normal';
+    let group = groups.find(
+      (g) => g.dim === dim && g.feather === feather && g.blend === blend,
+    );
+    if (!group) {
+      group = { dim, feather, blend, spots: [] };
+      groups.push(group);
+    }
+    group.spots.push(s);
+  }
+
+  for (const group of groups) {
+    // 压暗层向外多画一圈:羽化时画布边缘不会漏亮
+    const m = group.feather * 3;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(view.x, view.y, view.width, view.height);
+    ctx.clip();
+    ctx.globalCompositeOperation = SPOTLIGHT_BLEND[group.blend];
+    if (group.feather > 0) ctx.filter = `blur(${group.feather}px)`;
+    ctx.beginPath();
+    ctx.rect(view.x - m, view.y - m, view.width + m * 2, view.height + m * 2);
+    for (const s of group.spots) {
+      const r = regionOf(s);
+      if (r) ctx.rect(r.x, r.y, r.width, r.height);
+    }
+    ctx.fillStyle = `rgba(${SPOTLIGHT_RGB}, ${group.dim})`;
+    ctx.fill('evenodd');
+    ctx.restore();
+  }
+
   for (const s of spots) {
     const r = regionOf(s);
-    if (r) ctx.rect(r.x, r.y, r.width, r.height);
+    const width = s.strokeWidth ?? 0;
+    if (!r || width <= 0) continue;
+    ctx.save();
+    ctx.strokeStyle = s.color ?? DEFAULT_COLOR;
+    ctx.lineWidth = width;
+    ctx.strokeRect(r.x, r.y, r.width, r.height);
+    ctx.restore();
   }
-  ctx.fillStyle = SPOTLIGHT_DIM;
-  ctx.fill('evenodd');
-  ctx.restore();
 }
 
 /** 背景衬底:渐变/纯色圆角矩形 + 投影 */
@@ -468,7 +520,10 @@ export function renderDoc(
     if (s.kind === 'blur' || s.kind === 'pixelate') drawEffect(ctx, s, img, f, doc);
   }
   const spots = doc.shapes.filter((s) => s.kind === 'spotlight');
-  if (spots.length > 0) drawSpotlightDim(ctx, spots, doc);
+  if (spots.length > 0) {
+    const view: Rect = { x: crop?.x ?? 0, y: crop?.y ?? 0, width: baseW, height: baseH };
+    drawSpotlight(ctx, spots, view);
+  }
 
   const offsetX = pad - (crop?.x ?? 0);
   const offsetY = pad - (crop?.y ?? 0);

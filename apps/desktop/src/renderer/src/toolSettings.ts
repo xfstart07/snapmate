@@ -1,5 +1,7 @@
 /** 编辑器工具默认值:颜色、各形状工具的线宽槽位、文字/计数器字号与字体。 */
 
+import type { SpotlightBlend } from '@snapmate/annotator';
+
 export const PALETTE = [
   '#ff453a',
   '#ff9f0a',
@@ -56,6 +58,20 @@ export const DEFAULT_MAG_ZOOM = 2;
 export const DEFAULT_MAG_STROKE = 3;
 export const MAX_MAG_STROKE = 12;
 
+export const SPOTLIGHT_BLENDS: readonly SpotlightBlend[] = [
+  'normal',
+  'multiply',
+  'soft-light',
+  'screen',
+];
+export const DEFAULT_SPOTLIGHT_DIM = 0.6;
+export const MIN_SPOTLIGHT_DIM = 0.2;
+export const MAX_SPOTLIGHT_DIM = 0.9;
+export const MAX_SPOTLIGHT_FEATHER = 60;
+export const MAX_SPOTLIGHT_STROKE = 12;
+export const MIN_EFFECT_STRENGTH = 1;
+export const MAX_EFFECT_STRENGTH = 4;
+
 export interface ToolSettings {
   /** 全工具共享上一次颜色(与视频里「同步属性」一致) */
   color: string;
@@ -69,6 +85,9 @@ export interface ToolSettings {
   };
   counter: { fontSize: number };
   magnifier: { zoom: number; lensShape: LensShape; strokeWidth: number };
+  spotlight: { dim: number; feather: number; strokeWidth: number; blend: SpotlightBlend };
+  /** 模糊/像素化的强度倍数,按工具分别记忆 */
+  effects: { blur: number; pixelate: number };
 }
 
 export function defaultToolSettings(): ToolSettings {
@@ -87,6 +106,13 @@ export function defaultToolSettings(): ToolSettings {
       lensShape: 'circle',
       strokeWidth: DEFAULT_MAG_STROKE,
     },
+    spotlight: {
+      dim: DEFAULT_SPOTLIGHT_DIM,
+      feather: 0,
+      strokeWidth: 0,
+      blend: 'normal',
+    },
+    effects: { blur: 1, pixelate: 1 },
   };
 }
 
@@ -97,6 +123,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function intIn(value: unknown, min: number, max: number, fallback: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
   return Math.min(max, Math.max(min, Math.round(value)));
+}
+
+function numIn(value: unknown, min: number, max: number, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, value));
 }
 
 /** 磁盘/ localStorage 里的值不可信:逐字段校验,坏字段回默认,不整体丢弃。 */
@@ -128,6 +159,13 @@ export function sanitizeToolSettings(raw: unknown): ToolSettings {
 
   const counter = isRecord(raw.counter) ? raw.counter : {};
   const magnifier = isRecord(raw.magnifier) ? raw.magnifier : {};
+  const spotlight = isRecord(raw.spotlight) ? raw.spotlight : {};
+  const effects = isRecord(raw.effects) ? raw.effects : {};
+  const blend =
+    typeof spotlight.blend === 'string' &&
+    (SPOTLIGHT_BLENDS as readonly string[]).includes(spotlight.blend)
+      ? (spotlight.blend as SpotlightBlend)
+      : d.spotlight.blend;
 
   return {
     color,
@@ -145,6 +183,21 @@ export function sanitizeToolSettings(raw: unknown): ToolSettings {
       zoom: intIn(magnifier.zoom, MIN_MAG_ZOOM, MAX_MAG_ZOOM, d.magnifier.zoom),
       lensShape: magnifier.lensShape === 'square' ? 'square' : d.magnifier.lensShape,
       strokeWidth: intIn(magnifier.strokeWidth, 1, MAX_MAG_STROKE, d.magnifier.strokeWidth),
+    },
+    spotlight: {
+      dim: numIn(spotlight.dim, MIN_SPOTLIGHT_DIM, MAX_SPOTLIGHT_DIM, d.spotlight.dim),
+      feather: intIn(spotlight.feather, 0, MAX_SPOTLIGHT_FEATHER, d.spotlight.feather),
+      strokeWidth: intIn(spotlight.strokeWidth, 0, MAX_SPOTLIGHT_STROKE, d.spotlight.strokeWidth),
+      blend,
+    },
+    effects: {
+      blur: intIn(effects.blur, MIN_EFFECT_STRENGTH, MAX_EFFECT_STRENGTH, d.effects.blur),
+      pixelate: intIn(
+        effects.pixelate,
+        MIN_EFFECT_STRENGTH,
+        MAX_EFFECT_STRENGTH,
+        d.effects.pixelate,
+      ),
     },
   };
 }

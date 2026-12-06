@@ -121,6 +121,10 @@ export interface EditorDoc {
     strokeWidth?: number;
     zoom?: number;
     lensShape?: string;
+    dim?: number;
+    feather?: number;
+    blend?: string;
+    strength?: number;
   }>;
   crop: { width: number; height: number } | null;
   background: { colors: [string, string] | null; padding: number } | null;
