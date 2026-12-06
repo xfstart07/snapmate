@@ -631,6 +631,11 @@ ocrCopy.addEventListener('click', () => {
     .then(() => toast('已复制全部文字'))
     .catch((err: unknown) => toast(`复制失败:${err instanceof Error ? err.message : String(err)}`));
 });
+$('#ocrMark').innerHTML = iconSvg('ocr');
+$('#ocrEmptyIcon').innerHTML = iconSvg('image');
+const ocrRetry = $<HTMLButtonElement>('#ocr-retry');
+ocrRetry.innerHTML = `${iconSvg('redo')}<span>重试</span>`;
+ocrRetry.addEventListener('click', () => void doOcr());
 $<HTMLButtonElement>('#ocr-close').innerHTML = iconSvg('close');
 $<HTMLButtonElement>('#ocr-close').addEventListener('click', closeOcr);
 

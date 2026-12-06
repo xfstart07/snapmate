@@ -161,6 +161,16 @@ test('OCR:编辑器提取文字 → 复制;拖图进历史后按图内文字搜�
     expect(text.split('\n')).toEqual([LINE_EN, LINE_ZH]);
     expect(await editorHook(editor, 'ocrStat')).toBe(`2 行 · ${LINE_EN.length + LINE_ZH.length} 字`);
     await expect(editor.locator('#tb-ocr')).not.toHaveClass(/busy/);
+    await expect(editor.locator('#ocr-retry')).toBeVisible();
+    await expect(editor.locator('#ocrMark svg')).toHaveCount(1);
+
+    // 重试:重新走一遍 busy → done,结果不变
+    await editor.click('#ocr-retry');
+    await expect.poll(() => editorHook(editor, 'ocrState'), { intervalMs: 100 }).toBe('busy');
+    await expect
+      .poll(() => editorHook(editor, 'ocrState'), { timeout: 20000 })
+      .toBe('done');
+    expect(await editor.locator('#ocrText').inputValue()).toBe(text);
 
     // 复制按钮 → 系统剪贴板里是面板上的全文
     await editor.click('#ocr-copy');

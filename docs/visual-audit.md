@@ -47,7 +47,7 @@ pnpm --filter snapmate-desktop visual:audit
 - capture center:M-89 已完成(六入口 + 去向 + 最近截图);剩余是比例锁定/尺寸输入的选区增强
 - 编辑器:选择/层级/属性编辑、工具条分组、100% 缩放、Drag Me、Done/分享占位已落地;余下是工具条细节与动效打磨
 - 背景:M-91 已完成。预设网格放大、模糊底图提饱和、空状态与 aria-pressed 齐备;样张见下节
-- HUD:M-92 已完成(已复制角标/尺寸/带文字动作条);历史:M-93 已完成(标题栏/导入/按天分组);Pin:M-95 已完成(底部工具坞);OCR 仍是重做前状态
+- HUD:M-92、历史:M-93、Pin:M-95、OCR:M-94 均已完成;M7 的窗口重做只剩 M-97 对标拆解
 
 ## 2026-12-06 · 基线(Design System 2.0 落地当天)
 
@@ -60,7 +60,7 @@ pnpm --filter snapmate-desktop visual:audit
 | editor-selection | `editor-selection.png` | 选择/层级/颜色线宽属性条已成形 | — |
 | editor-text-selection | `editor-text-selection.png` | 选中文字时只留字体/字号/颜色/层级单行;背景与圆角在文字工具下编辑 | — |
 | background | `background.png` | 网格与样张对照未做;参数齐全 | — |
-| OCR | `ocr.png` | 面板待 M-94 重做 | — |
+| OCR | `ocr.png` | M-94 已重做:标题芯片 + 行/字统计 + 重试 + 主按钮复制全部 | — |
 | HUD | `hud.png` | 待 M-92 完成卡重做 | — |
 | history | `history.png` | M-93 已重做:标题栏 + 导入 + 按天分组 + 吸顶日期 | — |
 | Pin | `pin.png` | M-95 已重做:底部工具坞 + 缩放读数复位 + 边缘内描边 | — |
@@ -104,3 +104,11 @@ pnpm --filter snapmate-desktop visual:audit
 - 贴图窗口铺一圈 1px 内描边,浅色截图贴在浅色桌面上也有边界。
 - 工具坞贴屏幕底,所有 tooltip 改为向上展开;窄贴图仍裁切而不是溢出。
 - e2e 增补"点缩放读数回到 100%",workflow 5 条全绿。
+
+## 2026-12-06 · M-94 OCR 面板
+
+- 头部:功能色芯片 + "识别文字" + "N 行 · N 字"统计;标题与统计上下排,不再和关闭按钮挤一行。
+- 四种状态同一位置:识别中(转圈)/ 没文字(图标 + 换一张提示)/ 失败(红色可选中错误)/ 结果。
+- 底部:左侧"选中一段可单独复制",右侧「重试」(done/empty/error 可见)与实心主按钮「复制全部」;按钮 nowrap,窄面板也不折行。
+- 面板加宽到 368px,结果框内阴影 + 聚焦冷光描边;动画改为上浮 8px 缩放入场,reduced motion 关闭。
+- e2e:保留原有识别/复制/关闭链路,新增重试 busy→done 与统计不变断言。
