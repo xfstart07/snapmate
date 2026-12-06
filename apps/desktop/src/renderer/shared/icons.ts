@@ -7,6 +7,7 @@ const svg = (body: string) => `<svg viewBox="0 0 18 18" ${S}>${body}</svg>`;
 
 export const ICONS = {
   /* ---- 标注工具 ---- */
+  pointer: svg('<path d="M4.5 3.2l9.2 6.6-4.3.7 1.8 4.3-1.7.7-1.8-4.3-3.2 3z"/>'),
   arrow: svg('<path d="M4 14L14 4"/><path d="M8 4h6v6"/>'),
   rect: svg('<rect x="3" y="4.5" width="12" height="9" rx="1.5"/>'),
   ellipse: svg('<circle cx="9" cy="9" r="6"/>'),

@@ -154,24 +154,30 @@ describe('撤销栈', () => {
   type Op =
     | { kind: 'add'; shape: Shape }
     | { kind: 'remove' }
+    | { kind: 'move'; index: number }
     | { kind: 'crop'; rect: Rect | null }
     | { kind: 'background'; background: BgStyle | null };
 
   const opArb: fc.Arbitrary<Op> = fc.oneof(
     shape.map((s) => ({ kind: 'add' as const, shape: s })),
     fc.constant({ kind: 'remove' as const }),
+    fc.nat({ max: 9 }).map((index) => ({ kind: 'move' as const, index })),
     rect.map((r) => ({ kind: 'crop' as const, rect: r })),
     fc.option(bgStyle, { nil: null }).map((bg) => ({ kind: 'background' as const, background: bg })),
   );
 
   /** 把与当前文档无关的操作翻译成当前一定合法的命令 */
   function toCommand(doc: Doc, op: Op): Command {
-    if (op.kind === 'remove' && doc.shapes.length === 0) return { type: 'addShape', shape: opAsShape(op) };
+    if ((op.kind === 'remove' || op.kind === 'move') && doc.shapes.length === 0) {
+      return { type: 'addShape', shape: opAsShape(op) };
+    }
     switch (op.kind) {
       case 'add':
         return { type: 'addShape', shape: op.shape };
       case 'remove':
         return { type: 'removeShape', id: doc.shapes[0].id };
+      case 'move':
+        return { type: 'moveShape', id: doc.shapes[0].id, index: op.index };
       case 'crop':
         return { type: 'setCrop', rect: op.rect };
       case 'background':

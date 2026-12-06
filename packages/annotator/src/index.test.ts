@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   createDoc,
   apply,
+  hitTest,
+  shapeBounds,
   shapesEqual,
   EditorStore,
   normalizeRect,
@@ -145,11 +147,66 @@ describe('命令可逆性', () => {
     expect(back1.doc.shapes.map((s) => s.id)).toEqual(['s1']);
   });
 
+  it('moveShape → undo 还原 z 序', () => {
+    let doc = createDoc('k', { width: 100, height: 100 });
+    for (const id of ['s1', 's2', 's3']) {
+      doc = apply(doc, { type: 'addShape', shape: arrow(id) }).doc;
+    }
+    const moved = apply(doc, { type: 'moveShape', id: 's1', index: 2 });
+    expect(moved.doc.shapes.map((s) => s.id)).toEqual(['s2', 's3', 's1']);
+    const undone = apply(moved.doc, moved.undo);
+    expect(undone.doc.shapes.map((s) => s.id)).toEqual(['s1', 's2', 's3']);
+  });
+
   it('作用于不存在的 shape 抛错', () => {
     const doc = createDoc('k', { width: 10, height: 10 });
     expect(() =>
       apply(doc, { type: 'updateShape', id: 'nope', patch: { color: '#fff' } }),
     ).toThrow(/不存在/);
+  });
+});
+
+describe('hitTest', () => {
+  const rect = (id: string, x: number, y: number): Shape => ({
+    id,
+    kind: 'rect',
+    points: [
+      { x, y },
+      { x: x + 40, y: y + 30 },
+    ],
+  });
+  const line: Shape = {
+    id: 'l1',
+    kind: 'line',
+    points: [
+      { x: 0, y: 80 },
+      { x: 100, y: 80 },
+    ],
+    strokeWidth: 3,
+  };
+
+  it('从最上层往下命中', () => {
+    const doc = createDoc('k', { width: 100, height: 100 });
+    doc.shapes = [rect('under', 10, 10), rect('over', 20, 15)];
+    expect(hitTest(doc, { x: 25, y: 20 })).toBe('over');
+    expect(hitTest(doc, { x: 12, y: 12 })).toBe('under');
+    expect(hitTest(doc, { x: 90, y: 90 })).toBeNull();
+  });
+
+  it('线条按距离命中,不按包围盒', () => {
+    const doc = createDoc('k', { width: 100, height: 100 });
+    doc.shapes = [line];
+    expect(hitTest(doc, { x: 50, y: 82 })).toBe('l1');
+    expect(hitTest(doc, { x: 50, y: 40 })).toBeNull();
+  });
+
+  it('文字按字号估算包围盒', () => {
+    const doc = createDoc('k', { width: 400, height: 200 });
+    doc.shapes = [
+      { id: 't1', kind: 'text', points: [{ x: 20, y: 30 }], text: 'hello', fontSize: 40 },
+    ];
+    expect(hitTest(doc, { x: 60, y: 50 })).toBe('t1');
+    expect(shapeBounds(doc.shapes[0])!.width).toBeGreaterThan(60);
   });
 });
 

@@ -4,11 +4,13 @@ import {
   EditorStore,
   WALLPAPERS,
   createDoc,
+  hitTest,
   newId,
   normalizeRect,
   outputSize,
   paintWallpaper,
   renderDoc,
+  shapeBounds,
   type BgStyle,
   type Command,
   type Doc,
@@ -70,6 +72,7 @@ declare global {
 }
 
 type Tool =
+  | 'select'
   | 'arrow'
   | 'rect'
   | 'ellipse'
@@ -85,6 +88,7 @@ type Tool =
   | 'crop';
 
 const TOOLS: Array<{ id: Tool; icon: IconName; tip: string; key: string }> = [
+  { id: 'select', icon: 'pointer', tip: '选择', key: 'V' },
   { id: 'arrow', icon: 'arrow', tip: '箭头', key: 'A' },
   { id: 'rect', icon: 'rect', tip: '矩形', key: 'R' },
   { id: 'ellipse', icon: 'ellipse', tip: '椭圆', key: 'O' },
@@ -143,6 +147,13 @@ let draft: Shape | null = null;
 let cropDraft: Rect | null = null;
 let widths = [2, 4, 8];
 let renderQueued = false;
+/** 选择工具选中的对象(纯 UI 状态,不进文档/撤销栈) */
+let selectedId: string | null = null;
+/** 拖动选中的对象时的预览;松手才提交 updateShape */
+let moveDraft: Shape | null = null;
+let moving: { id: string; start: { x: number; y: number }; origin: Shape } | null = null;
+/** 正在二次编辑的文字 shape;提交时 updateShape 而不是 addShape */
+let editingTextId: string | null = null;
 
 const snap = window.snapmate;
 const isTest = snap.testMode === true;
@@ -205,8 +216,16 @@ function canvasCropColor(): string {
 
 function render(): void {
   if (!store) return;
-  // 背景滑杆拖动时先预览、松手才提交:渲染用草稿,文档/撤销栈不动
-  const doc = bgDraft ? { ...store.doc, background: bgDraft } : store.doc;
+  let doc = bgDraft ? { ...store.doc, background: bgDraft } : store.doc;
+  // 拖动选中的对象 / 二次编辑文字:预览用草稿,文档与撤销栈不动
+  if (moveDraft) {
+    const draftShape = moveDraft;
+    doc = { ...doc, shapes: doc.shapes.map((s) => (s.id === draftShape.id ? draftShape : s)) };
+  }
+  if (editingTextId) {
+    const editing = editingTextId;
+    doc = { ...doc, shapes: doc.shapes.filter((s) => s.id !== editing) };
+  }
   const out = outputSize(doc);
   if (el.canvas.width !== out.width || el.canvas.height !== out.height) {
     el.canvas.width = out.width;
@@ -215,6 +234,39 @@ function render(): void {
   const ctx = el.canvas.getContext('2d');
   if (!ctx) return;
   renderDoc(ctx, doc, resolveImage, { draft });
+
+  // 选择框:对象在图像坐标系里,画到画布要补留白/裁剪偏移
+  const selected = tool === 'select' ? selectedShape() : null;
+  if (selected && selected.id !== editingTextId) {
+    const base = moveDraft?.id === selected.id ? moveDraft : selected;
+    const r = shapeBounds(base);
+    if (r) {
+      const offX = (doc.background?.padding ?? 0) - (doc.crop?.x ?? 0);
+      const offY = (doc.background?.padding ?? 0) - (doc.crop?.y ?? 0);
+      const w = el.canvas.width;
+      const s = Math.max(5, w / 220);
+      const x = r.x + offX;
+      const y = r.y + offY;
+      ctx.save();
+      ctx.strokeStyle = canvasCropColor();
+      ctx.lineWidth = Math.max(1.5, w / 700);
+      ctx.setLineDash([]);
+      ctx.strokeRect(x, y, r.width, r.height);
+      ctx.fillStyle = '#ffffff';
+      for (const [cx, cy] of [
+        [x, y],
+        [x + r.width, y],
+        [x, y + r.height],
+        [x + r.width, y + r.height],
+      ]) {
+        ctx.beginPath();
+        ctx.rect(cx - s / 2, cy - s / 2, s, s);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
 
   // 裁剪草稿:选区外压暗 + 蓝框(cropDraft 是图像坐标,画到画布要补留白/裁剪偏移)
   if (cropDraft && tool === 'crop') {
@@ -463,10 +515,19 @@ function sep(): HTMLDivElement {
   return d;
 }
 
-type OptionKind = 'color' | 'width' | 'text' | 'counter' | 'magnifier' | 'spotlight' | 'effect';
+type OptionKind =
+  | 'color'
+  | 'width'
+  | 'text'
+  | 'counter'
+  | 'magnifier'
+  | 'spotlight'
+  | 'effect'
+  | 'selection';
 
 /** 每个工具显示哪些上下文属性 */
 const TOOL_OPTIONS: Record<Tool, OptionKind[]> = {
+  select: ['selection'],
   arrow: ['color', 'width'],
   rect: ['color', 'width'],
   ellipse: ['color', 'width'],
@@ -812,6 +873,93 @@ function buildEffectOptions(): HTMLDivElement {
   return wrap;
 }
 
+const KIND_LABELS: Partial<Record<ShapeKind, string>> = {
+  arrow: '箭头',
+  rect: '矩形',
+  ellipse: '椭圆',
+  line: '直线',
+  pencil: '铅笔',
+  highlighter: '荧光笔',
+  text: '文字',
+  counter: '编号',
+  magnifier: '放大镜',
+  spotlight: '聚光灯',
+  blur: '模糊',
+  pixelate: '像素化',
+};
+
+function selectedShape(): Shape | null {
+  if (!store || !selectedId) return null;
+  return store.doc.shapes.find((s) => s.id === selectedId) ?? null;
+}
+
+function deleteSelected(): void {
+  if (!store || !selectedId) return;
+  commit({ type: 'removeShape', id: selectedId });
+  selectedId = null;
+  requestRender();
+  if (tool === 'select') buildToolOptions();
+}
+
+function moveSelectedLayer(to: 'front' | 'back' | 'forward' | 'backward'): void {
+  if (!store || !selectedId) return;
+  const index = store.doc.shapes.findIndex((s) => s.id === selectedId);
+  if (index < 0) return;
+  const last = store.doc.shapes.length - 1;
+  const target =
+    to === 'front' ? last : to === 'back' ? 0 : to === 'forward' ? Math.min(last, index + 1) : Math.max(0, index - 1);
+  if (target === index) return;
+  commit({ type: 'moveShape', id: selectedId, index: target });
+  requestRender();
+}
+
+function buildSelectionOptions(): HTMLDivElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'opt-group';
+  const shape = selectedShape();
+  if (!shape) {
+    const hint = document.createElement('span');
+    hint.className = 'opt-hint';
+    hint.textContent = '点击对象选中 · Delete 删除 · Esc 取消';
+    wrap.appendChild(hint);
+    return wrap;
+  }
+
+  const label = document.createElement('span');
+  label.className = 'opt-label';
+  label.textContent = KIND_LABELS[shape.kind] ?? '对象';
+  wrap.appendChild(label);
+
+  const actions = document.createElement('div');
+  actions.className = 'sel-actions';
+  for (const [text, tip, to] of [
+    ['置顶', '置顶 ⇧⌘]', 'front'],
+    ['上移', '上移一层 ⌘]', 'forward'],
+    ['下移', '下移一层 ⌘[', 'backward'],
+    ['置底', '置底 ⇧⌘[', 'back'],
+  ] as const) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'act sel-act';
+    button.textContent = text;
+    button.dataset.tip = tip;
+    button.addEventListener('click', () => moveSelectedLayer(to));
+    actions.appendChild(button);
+  }
+  wrap.appendChild(actions);
+
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'tb sel-del';
+  remove.id = 'sel-delete';
+  remove.dataset.tip = '删除 Delete';
+  remove.setAttribute('aria-label', '删除选中对象');
+  remove.innerHTML = iconSvg('trash');
+  remove.addEventListener('click', () => deleteSelected());
+  wrap.appendChild(remove);
+  return wrap;
+}
+
 function buildToolOptions(): void {
   el.toolOptions.innerHTML = '';
   for (const kind of TOOL_OPTIONS[tool]) {
@@ -821,6 +969,7 @@ function buildToolOptions(): void {
     else if (kind === 'counter') el.toolOptions.appendChild(buildCounterOptions());
     else if (kind === 'magnifier') el.toolOptions.appendChild(buildMagnifierOptions());
     else if (kind === 'spotlight') el.toolOptions.appendChild(buildSpotlightOptions());
+    else if (kind === 'selection') el.toolOptions.appendChild(buildSelectionOptions());
     else el.toolOptions.appendChild(buildEffectOptions());
   }
   updateUiState();
@@ -1346,7 +1495,7 @@ function beginDraft(pos: { x: number; y: number }): void {
   draft = shape;
 }
 
-function moveDraft(pos: { x: number; y: number }): void {
+function extendDraft(pos: { x: number; y: number }): void {
   if (!draft) return;
   if (draft.kind === 'pencil' || draft.kind === 'highlighter') {
     draft.points.push(pos);
@@ -1397,7 +1546,14 @@ el.canvas.addEventListener('pointerdown', (e) => {
   const pos = imagePos(e);
   el.canvas.setPointerCapture(e.pointerId);
   dragging = true;
-  if (tool === 'crop') {
+  if (tool === 'select') {
+    const hit = hitTest(store.doc, pos);
+    selectedId = hit;
+    const origin = hit ? store.doc.shapes.find((s) => s.id === hit) : undefined;
+    moving = hit && origin ? { id: hit, start: pos, origin } : null;
+    moveDraft = null;
+    buildToolOptions();
+  } else if (tool === 'crop') {
     cropDraft = { x: pos.x, y: pos.y, width: 0, height: 0 };
   } else if (tool === 'counter') {
     // 单击落编号,拖动则从编号拉出引线箭头;统一在 pointerup 提交
@@ -1421,14 +1577,24 @@ el.canvas.addEventListener('pointerdown', (e) => {
 el.canvas.addEventListener('pointermove', (e) => {
   if (!dragging || !store) return;
   const pos = imagePos(e);
-  if (tool === 'crop' && cropDraft) {
+  if (tool === 'select' && moving) {
+    const dx = pos.x - moving.start.x;
+    const dy = pos.y - moving.start.y;
+    moveDraft =
+      Math.hypot(dx, dy) > 2
+        ? {
+            ...moving.origin,
+            points: moving.origin.points.map((p) => ({ x: p.x + dx, y: p.y + dy })),
+          }
+        : null;
+  } else if (tool === 'crop' && cropDraft) {
     const anchor = { x: cropDraft.x, y: cropDraft.y };
     cropDraft = normalizeRect(anchor, pos);
   } else if (tool === 'counter' && draft?.kind === 'counter') {
     if (draft.points.length < 2) draft.points.push(pos);
     else draft.points[1] = pos;
   } else {
-    moveDraft(pos);
+    extendDraft(pos);
   }
   requestRender();
 });
@@ -1437,6 +1603,16 @@ el.canvas.addEventListener('pointerup', (e) => {
   if (!dragging) return;
   dragging = false;
   const pos = imagePos(e);
+  if (tool === 'select') {
+    const source = moving;
+    moving = null;
+    if (source && moveDraft) {
+      commit({ type: 'updateShape', id: source.id, patch: { points: moveDraft.points } });
+      moveDraft = null;
+      requestRender();
+    }
+    return;
+  }
   if (tool === 'crop' && cropDraft) {
     cropDraft = normalizeRect({ x: cropDraft.x, y: cropDraft.y }, pos);
     if (cropDraft.width < 8 || cropDraft.height < 8) {
@@ -1450,21 +1626,42 @@ el.canvas.addEventListener('pointerup', (e) => {
   finishDraft();
 });
 
+// 双击文字进入二次编辑;选中工具下才有"对象"的概念
+el.canvas.addEventListener('dblclick', (e) => {
+  if (!store || tool !== 'select') return;
+  const pos = imagePos(e);
+  const hit = hitTest(store.doc, pos);
+  const shape = hit ? store.doc.shapes.find((s) => s.id === hit) : undefined;
+  if (shape?.kind === 'text') {
+    selectedId = shape.id;
+    openTextEntry(shape.points[0], shape);
+    requestRender();
+  }
+});
+
 /* ---------- 文字输入 ---------- */
-function openTextEntry(pos: { x: number; y: number }): void {
+function openTextEntry(pos: { x: number; y: number }, existing?: Shape): void {
+  editingTextId = existing?.id ?? null;
+  const fontSize = existing?.fontSize ?? settings.text.fontSize;
+  const fontFamily = existing?.fontFamily ?? textFont();
+  const background = existing
+    ? existing.backgroundColor ?? 'var(--panel)'
+    : settings.text.backgroundColor ?? 'var(--panel)';
+  const radius = existing?.cornerRadius ?? settings.text.cornerRadius;
   const { left, top } = cssFromImage(pos.x, pos.y);
   const scale = el.canvas.getBoundingClientRect().width / el.canvas.width;
-  const cssSize = settings.text.fontSize * scale;
+  const cssSize = fontSize * scale;
   el.textEntry.style.left = `${left}px`;
   el.textEntry.style.top = `${top}px`;
   el.textEntry.style.fontSize = `${Math.max(12, cssSize)}px`;
-  el.textEntry.style.fontFamily = textFont();
-  el.textEntry.style.background = settings.text.backgroundColor ?? 'var(--panel)';
-  el.textEntry.style.borderRadius = `${Math.max(0, settings.text.cornerRadius * scale)}px`;
+  el.textEntry.style.fontFamily = fontFamily;
+  el.textEntry.style.background = background;
+  el.textEntry.style.borderRadius = `${Math.max(0, radius * scale)}px`;
   el.textEntry.hidden = false;
   el.textEntry.dataset.at = `${pos.x},${pos.y}`;
-  el.textEntry.value = '';
+  el.textEntry.value = existing?.text ?? '';
   el.textEntry.focus();
+  if (existing) el.textEntry.select();
 }
 
 el.textEntry.addEventListener('keydown', (e) => {
@@ -1473,8 +1670,16 @@ el.textEntry.addEventListener('keydown', (e) => {
     const text = el.textEntry.value.trim();
     const at = el.textEntry.dataset.at ?? '';
     const [x, y] = at.split(',').map(Number);
+    const id = editingTextId;
     closeTextEntry();
-    if (text && store) {
+    if (!store) return;
+    if (id) {
+      if (text) commit({ type: 'updateShape', id, patch: { text } });
+      else commit({ type: 'removeShape', id });
+      requestRender();
+      return;
+    }
+    if (text) {
       commit({
         type: 'addShape',
         shape: {
@@ -1493,12 +1698,14 @@ el.textEntry.addEventListener('keydown', (e) => {
     }
   } else if (e.key === 'Escape') {
     closeTextEntry();
+    requestRender();
   }
 });
 
 function closeTextEntry(): void {
   el.textEntry.hidden = true;
   el.textEntry.value = '';
+  editingTextId = null;
   el.canvas.focus();
 }
 
@@ -1546,12 +1753,23 @@ function cancelCrop(): void {
 }
 
 /* ---------- 撤销重做 / 导出 ---------- */
+function pruneSelection(): void {
+  if (selectedId && !store?.doc.shapes.some((s) => s.id === selectedId)) {
+    selectedId = null;
+    moveDraft = null;
+    moving = null;
+    if (tool === 'select') buildToolOptions();
+  }
+}
+
 function undo(): void {
   if (store?.undo()) markDirty();
+  pruneSelection();
   requestRender();
 }
 function redo(): void {
   if (store?.redo()) markDirty();
+  pruneSelection();
   requestRender();
 }
 
@@ -1618,6 +1836,9 @@ function setTool(next: Tool): void {
   tool = next;
   if (tool !== 'crop') cancelCrop();
   closeTextEntry();
+  selectedId = null;
+  moveDraft = null;
+  moving = null;
   bgOpen = false;
   bgDraft = null;
   el.bgPanel.hidden = true;
@@ -1626,6 +1847,7 @@ function setTool(next: Tool): void {
 }
 
 const TOOL_KEYS: Record<string, Tool> = {
+  v: 'select',
   a: 'arrow',
   r: 'rect',
   o: 'ellipse',
@@ -1675,6 +1897,18 @@ document.addEventListener('keydown', (e) => {
     void doPin();
     return;
   }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
+    e.preventDefault();
+    deleteSelected();
+    return;
+  }
+  if (meta && (e.key === '[' || e.key === ']' || e.key === '{' || e.key === '}') && selectedId) {
+    e.preventDefault();
+    const forward = e.key === ']' || e.key === '}';
+    const jump = e.shiftKey || e.key === '{' || e.key === '}';
+    moveSelectedLayer(jump ? (forward ? 'front' : 'back') : forward ? 'forward' : 'backward');
+    return;
+  }
   if (e.key === 'Enter' && cropDraft) {
     e.preventDefault();
     applyCrop();
@@ -1688,6 +1922,12 @@ document.addEventListener('keydown', (e) => {
         bgDraft = null;
         requestRender();
       }
+      return;
+    }
+    if (selectedId) {
+      selectedId = null;
+      if (tool === 'select') buildToolOptions();
+      requestRender();
       return;
     }
     if (cropDraft) cancelCrop();

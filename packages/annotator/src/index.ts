@@ -118,6 +118,7 @@ export type Command =
   | { type: 'addShape'; shape: Shape; /** 插入位置;z 序还原用,缺省追加到顶层 */ index?: number }
   | { type: 'removeShape'; id: string }
   | { type: 'updateShape'; id: string; patch: Partial<Omit<Shape, 'id'>> }
+  | { type: 'moveShape'; id: string; /** 最终数组下标(0 = 最底层) */ index: number }
   | { type: 'setCrop'; /** null 表示取消裁剪 */ rect: Rect | null }
   | { type: 'setBackground'; background: BgStyle | null };
 
@@ -171,6 +172,19 @@ export function apply(doc: Doc, cmd: Command): Applied {
       };
     }
 
+    case 'moveShape': {
+      const from = requireIndex(doc, cmd.id);
+      const at = Math.min(Math.max(cmd.index, 0), doc.shapes.length - 1);
+      if (at === from) return { doc, undo: { type: 'moveShape', id: cmd.id, index: from } };
+      const shapes = [...doc.shapes];
+      const [shape] = shapes.splice(from, 1);
+      shapes.splice(at, 0, shape);
+      return {
+        doc: { ...doc, shapes },
+        undo: { type: 'moveShape', id: cmd.id, index: from },
+      };
+    }
+
     case 'setCrop':
       return {
         doc: { ...doc, crop: cmd.rect },
@@ -188,6 +202,84 @@ export function apply(doc: Doc, cmd: Command): Applied {
 /** 结构相等(JSON 语义;undefined 键在 stringify 时被剔除)。 */
 export function shapesEqual(a: Shape, b: Shape): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function pointsBounds(pts: Point[]): Rect | null {
+  if (pts.length === 0) return null;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const p of pts) {
+    minX = Math.min(minX, p.x);
+    minY = Math.min(minY, p.y);
+    maxX = Math.max(maxX, p.x);
+    maxY = Math.max(maxY, p.y);
+  }
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+}
+
+/**
+ * 选中框用的近似包围盒。文字没有 ctx 可量宽,按字号与字符数估算;
+ * 选中/命中的误差范围内够用,渲染仍以 measureText 为准。
+ */
+export function shapeBounds(s: Shape): Rect | null {
+  if (s.points.length === 0) return null;
+  if (s.kind === 'text') {
+    const size = s.fontSize ?? 16;
+    const text = s.text ?? '';
+    const width = Math.max(size, text.length * size * 0.62 + size * 0.7);
+    return { x: s.points[0].x - size * 0.35, y: s.points[0].y - size * 0.2, width, height: size * 1.4 };
+  }
+  if (s.kind === 'counter') {
+    const r = (s.fontSize ?? 16) * 0.8;
+    const b = pointsBounds(s.points)!;
+    return { x: b.x - r, y: b.y - r, width: b.width + r * 2, height: b.height + r * 2 };
+  }
+  return pointsBounds(s.points);
+}
+
+function distToSegment(p: Point, a: Point, b: Point): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  if (len2 === 0) return Math.hypot(p.x - a.x, p.y - a.y);
+  const t = Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+  return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
+}
+
+function hitShape(s: Shape, p: Point, tolerance: number): boolean {
+  if (s.points.length === 0) return false;
+  if (s.kind === 'line' || s.kind === 'arrow') {
+    const reach = Math.max(tolerance, (s.strokeWidth ?? 3) * 1.5);
+    return distToSegment(p, s.points[0], s.points[s.points.length - 1]) <= reach;
+  }
+  if (s.kind === 'pencil' || s.kind === 'highlighter') {
+    const reach = Math.max(
+      tolerance,
+      (s.strokeWidth ?? 3) * (s.kind === 'highlighter' ? 2 : 1),
+    );
+    for (let i = 1; i < s.points.length; i += 1) {
+      if (distToSegment(p, s.points[i - 1], s.points[i]) <= reach) return true;
+    }
+    return false;
+  }
+  const r = shapeBounds(s);
+  return (
+    !!r &&
+    p.x >= r.x - tolerance &&
+    p.x <= r.x + r.width + tolerance &&
+    p.y >= r.y - tolerance &&
+    p.y <= r.y + r.height + tolerance
+  );
+}
+
+/** 命中检测:从最上层往下找,返回第一个命中的 shape id。 */
+export function hitTest(doc: Doc, p: Point, tolerance = 4): string | null {
+  for (let i = doc.shapes.length - 1; i >= 0; i -= 1) {
+    if (hitShape(doc.shapes[i], p, tolerance)) return doc.shapes[i].id;
+  }
+  return null;
 }
 
 /** 把对角两点归一化为左上角 + 宽高的矩形。 */

@@ -187,6 +187,63 @@ test('裁剪:框选 → 应用 → 画布变为裁剪尺寸', async ({ app }) =>
   );
 });
 
+test('选择工具:选中/拖动/层级/删除/文字再编辑', async ({ app }) => {
+  const editor = await editorWithRegionCapture(app);
+
+  // 底层两枚矩形 + 一段文字
+  await editor.click('#tb-rect');
+  await canvasDrag(editor, 0.1, 0.1, 0.4, 0.4);
+  await canvasDrag(editor, 0.6, 0.6, 0.9, 0.9);
+  await editor.click('#tb-text');
+  await canvasDrag(editor, 0.3, 0.7, 0.3, 0.7);
+  await editor.keyboard.type('hello');
+  await editor.keyboard.press('Enter');
+  const ids = (await editorDoc(editor)).shapes.map((s) => s.id);
+
+  // V 切到选择:点中对象后属性条换成层级动作 + 删除
+  await editor.keyboard.press('v');
+  await canvasDrag(editor, 0.2, 0.2, 0.2, 0.2);
+  await expect(editor.locator('#sel-delete')).toBeVisible();
+  await expect(editor.locator('.sel-act', { hasText: '置顶' })).toBeVisible();
+  await expect(editor.locator('#toolOptions')).toContainText('矩形');
+
+  // 拖动:位移在松手时作为一次可撤销的 updateShape 落进文档
+  const before = (await editorDoc(editor)).shapes[0].points![0];
+  await canvasDrag(editor, 0.25, 0.25, 0.35, 0.35);
+  const moved = (await editorDoc(editor)).shapes[0].points![0];
+  expect(moved.x).toBeGreaterThan(before.x + 20);
+  expect(moved.y).toBeGreaterThan(before.y + 20);
+
+  // 置顶:z 序排到最上层
+  await editor.locator('.sel-act', { hasText: '置顶' }).click();
+  expect((await editorDoc(editor)).shapes.at(-1)?.id).toBe(ids[0]);
+
+  // ⌘[ 下移一层
+  await editor.keyboard.press('Meta+BracketLeft');
+  expect((await editorDoc(editor)).shapes[1].id).toBe(ids[0]);
+
+  // Delete 删除选中对象,撤销恢复
+  await canvasDrag(editor, 0.35, 0.35, 0.35, 0.35);
+  await editor.keyboard.press('Backspace');
+  expect((await editorDoc(editor)).shapes.map((s) => s.id)).not.toContain(ids[0]);
+  await editor.click('#tb-undo');
+  expect((await editorDoc(editor)).shapes.map((s) => s.id)).toContain(ids[0]);
+
+  // 点空白取消选中
+  await canvasDrag(editor, 0.05, 0.95, 0.05, 0.95);
+  await expect(editor.locator('#sel-delete')).toHaveCount(0);
+  await expect(editor.locator('.opt-hint')).toContainText('点击对象选中');
+
+  // 双击文字二次编辑:输入框带着原文,Enter 覆盖
+  const box = (await (await editor.waitForSelector('#canvas')).boundingBox())!;
+  await editor.mouse.dblclick(box.x + box.width * 0.3, box.y + box.height * 0.7);
+  await expect(editor.locator('#textEntry')).toBeVisible();
+  expect(await editor.locator('#textEntry').inputValue()).toBe('hello');
+  await editor.keyboard.type('edited');
+  await editor.keyboard.press('Enter');
+  expect((await editorDoc(editor)).shapes.find((s) => s.kind === 'text')?.text).toBe('edited');
+});
+
 test('导出:保存落盘 + 复制进剪贴板', async ({ app }) => {
   const editor = await editorWithRegionCapture(app);
 

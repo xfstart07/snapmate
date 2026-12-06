@@ -113,8 +113,11 @@ export interface EditorDoc {
   /** 底图文件路径 */
   imageKey: string;
   shapes: Array<{
+    id?: string;
     kind: string;
     text?: string;
+    /** 文本/计数器字号,二次编辑时用来验证样式继承 */
+    fontSize?: number;
     counterValue?: number;
     color?: string;
     points?: Array<{ x: number; y: number }>;
