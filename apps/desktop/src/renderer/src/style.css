@@ -555,20 +555,123 @@
   top: 64px;
   left: 50%;
   transform: translateX(-50%);
+  width: 344px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  z-index: 19;
+}
+.bg-head {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+}
+.bg-title {
+  font-size: 12px;
+  font-weight: 600;
+}
+.bg-reset {
+  height: 24px;
+  padding: 0 10px;
+  font-size: 11px;
+}
+.bg-seg {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgba(24, 24, 40, 0.06);
+}
+.bg-seg-btn {
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dim);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.bg-seg-btn:hover {
+  color: var(--text);
+}
+.bg-seg-btn.active {
+  background: var(--panel-solid);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(24, 24, 40, 0.1);
+}
+.bg-seg-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+.bg-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+.bg-grid-wallpaper {
+  grid-template-columns: repeat(3, 1fr);
+}
+.bg-cell {
+  position: relative;
+  height: 30px;
+  border-radius: 7px;
+  border: 1px solid rgba(24, 24, 40, 0.12);
+  padding: 0;
+  overflow: hidden;
+  cursor: pointer;
+  background: transparent;
+}
+.bg-cell canvas,
+.bg-chip canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.bg-cell.active {
+  outline: 2px solid var(--tool-accent);
+  outline-offset: 2px;
+}
+.bg-cell:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.bg-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  padding: 8px 10px;
-  border-radius: 10px;
-  z-index: 19;
+  font-size: 11px;
+  color: var(--dim);
+}
+.bg-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+}
+.bg-note {
+  font-size: 11px;
+  color: var(--dim);
+  opacity: 0.75;
 }
 .bg-chip {
   width: 46px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: 7px;
   border: 1px solid var(--line-strong);
   cursor: pointer;
   padding: 0;
+  overflow: hidden;
+  position: relative;
+  background: transparent;
 }
 .bg-chip.active {
   outline: 2px solid var(--tool-accent);
@@ -577,6 +680,105 @@
 .bg-chip:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+.bg-saved-item {
+  position: relative;
+}
+.bg-del {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: var(--danger);
+  color: #fff;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.bg-saved-item:hover .bg-del,
+.bg-del:focus-visible {
+  opacity: 1;
+}
+.bg-del svg {
+  width: 9px;
+  height: 9px;
+}
+.bg-add {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px dashed var(--line-strong);
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.bg-add:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--dim);
+}
+.bg-add:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.bg-add svg {
+  width: 12px;
+  height: 12px;
+}
+.bg-add:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.bg-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 2px;
+  border-top: 1px solid var(--line);
+}
+.bg-row {
+  display: grid;
+  grid-template-columns: 64px 1fr 32px;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--dim);
+}
+.bg-row input[type='range'] {
+  width: 100%;
+  accent-color: var(--tool-accent);
+}
+.bg-row input[type='range']:disabled {
+  opacity: 0.4;
+}
+.bg-row-val {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+.bg-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.bg-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--dim);
+  cursor: pointer;
+}
+.bg-check input {
+  accent-color: var(--tool-accent);
 }
 
 @media (prefers-reduced-motion: reduce) {

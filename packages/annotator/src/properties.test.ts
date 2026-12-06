@@ -257,13 +257,18 @@ function recorder(): { ctx: Ctx2D; calls: unknown[][] } {
     'measureText',
     'drawImage',
     'createLinearGradient',
+    'createRadialGradient',
     'createPattern',
   ] as const;
   const ctx = { canvas: { width: 1280, height: 720 } } as unknown as Record<string, unknown>;
   for (const name of methods) {
     ctx[name] = (...args: unknown[]) => {
       calls.push([name, ...args]);
-      if (name === 'createLinearGradient' || name === 'createPattern') {
+      if (
+        name === 'createLinearGradient' ||
+        name === 'createRadialGradient' ||
+        name === 'createPattern'
+      ) {
         return { addColorStop: () => {} };
       }
       if (name === 'measureText') return { width: String(args[0] ?? '').length * 8 };

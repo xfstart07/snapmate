@@ -36,6 +36,7 @@ export const ICONS = {
   share: svg('<path d="M9 10.5V2.8"/><path d="M6 5.2l3-2.7 3 2.7"/><path d="M3.5 9.5v4A1.5 1.5 0 0 0 5 15h8a1.5 1.5 0 0 0 1.5-1.5v-4"/>'),
   check: svg('<path d="M3.5 9.5l3.5 3.5 7.5-8"/>'),
   close: svg('<path d="M4.5 4.5l9 9M13.5 4.5l-9 9"/>'),
+  plus: svg('<path d="M9 3.5v11M3.5 9h11"/>'),
   trash: svg(
     '<path d="M3.5 5.5h11"/><path d="M7 5.5V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5"/><path d="M5 5.5l.7 8.2a1.5 1.5 0 0 0 1.5 1.4h3.6a1.5 1.5 0 0 0 1.5-1.4l.7-8.2"/><path d="M7.5 8.5v3.5M10.5 8.5v3.5"/>',
   ),

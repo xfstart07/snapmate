@@ -219,6 +219,7 @@ test('贴图:钉的是标注后的样子,不是原图', async ({ app }) => {
 
   // 加背景衬底(输出尺寸变大)后再钉:第二个贴图窗口必须更大
   await editor.click('#tb-bg');
+  await editor.click('#bg-tab-wallpaper');
   await editor.waitForSelector('#bg-aurora');
   await editor.click('#bg-aurora');
   await editor.click('#act-pin');

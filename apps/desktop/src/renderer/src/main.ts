@@ -2,11 +2,14 @@ import '../shared/kit.css';
 import './style.css';
 import {
   EditorStore,
+  WALLPAPERS,
   createDoc,
   newId,
   normalizeRect,
   outputSize,
+  paintWallpaper,
   renderDoc,
+  type BgStyle,
   type Command,
   type Doc,
   type Rect,
@@ -16,6 +19,21 @@ import {
 } from '@snapmate/annotator';
 import type { CaptureMode, SnapmateBridge } from '@snapmate/shared';
 import { iconSvg, type IconName } from '../shared/icons';
+import {
+  BG_LIBRARY_KEY,
+  BG_PRESETS,
+  MAX_RECENT,
+  MAX_SAVED,
+  kindOfStyle,
+  parseBgLibrary,
+  recipeOf,
+  sameLook,
+  serializeBgLibrary,
+  styleOf,
+  type BgKind,
+  type BgPreset,
+  type BgRecipe,
+} from './bgPresets';
 import {
   FONT_CHOICES,
   MAX_EFFECT_STRENGTH,
@@ -187,7 +205,8 @@ function canvasCropColor(): string {
 
 function render(): void {
   if (!store) return;
-  const doc = store.doc;
+  // 背景滑杆拖动时先预览、松手才提交:渲染用草稿,文档/撤销栈不动
+  const doc = bgDraft ? { ...store.doc, background: bgDraft } : store.doc;
   const out = outputSize(doc);
   if (el.canvas.width !== out.width || el.canvas.height !== out.height) {
     el.canvas.width = out.width;
@@ -197,24 +216,28 @@ function render(): void {
   if (!ctx) return;
   renderDoc(ctx, doc, resolveImage, { draft });
 
-  // 裁剪草稿:选区外压暗 + 蓝框
+  // 裁剪草稿:选区外压暗 + 蓝框(cropDraft 是图像坐标,画到画布要补留白/裁剪偏移)
   if (cropDraft && tool === 'crop') {
     const w = el.canvas.width;
     const h = el.canvas.height;
+    const offX = (doc.background?.padding ?? 0) - (doc.crop?.x ?? 0);
+    const offY = (doc.background?.padding ?? 0) - (doc.crop?.y ?? 0);
+    const x = cropDraft.x + offX;
+    const y = cropDraft.y + offY;
     ctx.save();
     ctx.fillStyle = 'rgba(0,0,0,0.5)';
-    ctx.fillRect(0, 0, w, cropDraft.y);
-    ctx.fillRect(0, cropDraft.y + cropDraft.height, w, h - cropDraft.y - cropDraft.height);
-    ctx.fillRect(0, cropDraft.y, cropDraft.x, cropDraft.height);
-    ctx.fillRect(cropDraft.x + cropDraft.width, cropDraft.y, w - cropDraft.x - cropDraft.width, cropDraft.height);
+    ctx.fillRect(0, 0, w, y);
+    ctx.fillRect(0, y + cropDraft.height, w, h - y - cropDraft.height);
+    ctx.fillRect(0, y, x, cropDraft.height);
+    ctx.fillRect(x + cropDraft.width, y, w - x - cropDraft.width, cropDraft.height);
     // 白线垫底:裁剪框要压在任意截图内容上,亮色图上靠深青,暗色图上靠白边
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
     ctx.lineWidth = Math.max(3, w / 400);
     ctx.setLineDash([6, 4]);
-    ctx.strokeRect(cropDraft.x, cropDraft.y, cropDraft.width, cropDraft.height);
+    ctx.strokeRect(x, y, cropDraft.width, cropDraft.height);
     ctx.strokeStyle = canvasCropColor();
     ctx.lineWidth = Math.max(1, w / 800);
-    ctx.strokeRect(cropDraft.x, cropDraft.y, cropDraft.width, cropDraft.height);
+    ctx.strokeRect(x, y, cropDraft.width, cropDraft.height);
     ctx.restore();
   }
   updateUiState();
@@ -825,65 +848,396 @@ function updateUiState(): void {
     redoB.disabled = !store.canRedo();
   }
   el.canvas.dataset.tool = tool;
-  el.toolOptions.hidden = el.toolOptions.childElementCount === 0 || tool === 'crop' || !store;
-  const activeBg = activeBgId();
-  for (const chip of el.bgPanel.querySelectorAll<HTMLButtonElement>('.bg-chip')) {
-    chip.classList.toggle('active', chip.id === `bg-${activeBg}`);
-  }
+  el.toolOptions.hidden =
+    bgOpen || el.toolOptions.childElementCount === 0 || tool === 'crop' || !store;
+  syncBgActive();
 }
 
 /* ---------- 背景衬底 ---------- */
-const BG_PRESETS: Array<{ id: string; label: string; colors: [string, string] | null }> = [
-  { id: 'none', label: '无背景', colors: null },
-  { id: 'white', label: '纯白', colors: ['#f5f5f7', '#f5f5f7'] },
-  { id: 'dark', label: '暗色', colors: ['#1d1d24', '#1d1d24'] },
-  { id: 'aurora', label: '极光', colors: ['#4d9fff', '#bf5af2'] },
-  { id: 'sunset', label: '日落', colors: ['#ff9f0a', '#ff453a'] },
-];
-
 let bgOpen = false;
+let bgKind: BgKind = 'gradient';
+let bgLibrary = parseBgLibrary(localStorage.getItem(BG_LIBRARY_KEY));
+/** 滑杆拖动中的预览;松手 commit 后才进撤销栈 */
+let bgDraft: BgStyle | null = null;
+let bgLabel = '自定义';
+
+function persistBgLibrary(): void {
+  try {
+    localStorage.setItem(BG_LIBRARY_KEY, serializeBgLibrary(bgLibrary));
+  } catch {
+    // 隐私模式或配额满:本次会话仍然生效
+  }
+}
+
+function currentBg(): BgStyle | null {
+  return bgDraft ?? store?.doc.background ?? null;
+}
+
+function autoPaddingFor(base: { width: number; height: number }): number {
+  return Math.min(120, Math.max(16, Math.round(Math.min(base.width, base.height) * 0.06)));
+}
+
+function autoPadding(): number {
+  const doc = store!.doc;
+  return autoPaddingFor(doc.crop ?? doc.size);
+}
+
+function defaultBgStyle(): BgStyle {
+  const doc = store!.doc;
+  const base = doc.crop ?? doc.size;
+  const radius = Math.max(8, Math.round(base.width / 80));
+  return {
+    colors: null,
+    padding: bgLibrary.autoBalance ? autoPadding() : Math.max(16, Math.round(base.width / 24)),
+    radius,
+    outerRadius: Math.max(16, radius + 10),
+    shadow: true,
+  };
+}
+
+function applyBgStyle(style: BgStyle, label: string, kind: BgKind): void {
+  if (!store) return;
+  commit({ type: 'setBackground', background: style });
+  bgDraft = null;
+  bgLabel = label;
+  const recipe = recipeOf(style, label, kind);
+  bgLibrary.recent = [recipe, ...bgLibrary.recent.filter((r) => !sameLook(r, recipe))].slice(
+    0,
+    MAX_RECENT,
+  );
+  bgLibrary.last = recipe;
+  persistBgLibrary();
+  requestRender();
+  syncBgPanel();
+}
+
+function applyBgPreset(p: BgPreset): void {
+  if (!store) return;
+  const base = currentBg() ?? defaultBgStyle();
+  applyBgStyle(
+    {
+      ...base,
+      colors: p.colors,
+      wallpaper: p.wallpaper,
+      padding: bgLibrary.autoBalance ? autoPadding() : base.padding,
+    },
+    p.label,
+    p.kind,
+  );
+}
+
+function applyBgRecipe(recipe: BgRecipe): void {
+  applyBgStyle(styleOf(recipe), recipe.label, recipe.kind);
+}
+
+function removeBg(): void {
+  if (!store) return;
+  commit({ type: 'setBackground', background: null });
+  bgDraft = null;
+  requestRender();
+  syncBgPanel();
+}
+
+function editBg(patch: Partial<BgStyle>): void {
+  const base = currentBg();
+  if (!base) return;
+  bgDraft = { ...base, ...patch };
+  if (bgLibrary.autoBalance && patch.padding === undefined) bgDraft.padding = autoPadding();
+  requestRender();
+}
+
+function commitBgDraft(): void {
+  if (!bgDraft) return;
+  applyBgStyle(bgDraft, bgLabel, kindOfStyle(bgDraft));
+}
+
+function bgLook(colors: [string, string] | null, wallpaper?: string): string {
+  if (wallpaper) return `w:${wallpaper}`;
+  return colors ? `c:${colors[0]}|${colors[1]}` : '';
+}
+
+function paintSwatch(node: HTMLElement, colors: [string, string] | null, wallpaper?: string): void {
+  const def = wallpaper ? WALLPAPERS[wallpaper] : undefined;
+  if (def) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 112;
+    canvas.height = 76;
+    const ctx = canvas.getContext('2d');
+    if (ctx) paintWallpaper(ctx, def, canvas.width, canvas.height);
+    node.appendChild(canvas);
+    return;
+  }
+  if (!colors) return;
+  node.style.background =
+    colors[0] === colors[1]
+      ? colors[0]
+      : `linear-gradient(135deg, ${colors[0]}, ${colors[1]})`;
+}
 
 function toggleBgPanel(): void {
   bgOpen = !bgOpen;
   el.bgPanel.hidden = !bgOpen;
+  if (bgOpen) syncBgPanel();
+  updateUiState();
+}
+
+function bgSection(text: string, trailing?: HTMLElement): HTMLDivElement {
+  const row = document.createElement('div');
+  row.className = 'bg-section';
+  const label = document.createElement('span');
+  label.textContent = text;
+  row.appendChild(label);
+  if (trailing) row.appendChild(trailing);
+  return row;
+}
+
+function bgRange(
+  label: string,
+  id: string,
+  min: number,
+  max: number,
+  field: 'padding' | 'radius' | 'outerRadius',
+): HTMLLabelElement {
+  const row = document.createElement('label');
+  row.className = 'bg-row';
+  const name = document.createElement('span');
+  name.className = 'bg-row-label';
+  name.textContent = label;
+  const input = document.createElement('input');
+  input.type = 'range';
+  input.id = id;
+  input.min = String(min);
+  input.max = String(max);
+  input.step = '1';
+  const out = document.createElement('span');
+  out.className = 'bg-row-val';
+  input.addEventListener('input', () => {
+    const value = Number(input.value);
+    out.textContent = String(value);
+    editBg({ [field]: value });
+  });
+  input.addEventListener('change', () => commitBgDraft());
+  row.append(name, input, out);
+  return row;
+}
+
+function bgCheck(label: string, id: string, onChange: (on: boolean) => void): HTMLLabelElement {
+  const wrap = document.createElement('label');
+  wrap.className = 'bg-check';
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.id = id;
+  input.addEventListener('change', () => onChange(input.checked));
+  wrap.append(input, document.createTextNode(label));
+  return wrap;
+}
+
+function bgChip(recipe: BgRecipe, id: string): HTMLButtonElement {
+  const chip = document.createElement('button');
+  chip.type = 'button';
+  chip.className = 'bg-chip';
+  chip.id = id;
+  chip.dataset.tip = recipe.label;
+  chip.dataset.look = bgLook(recipe.colors, recipe.wallpaper);
+  paintSwatch(chip, recipe.colors, recipe.wallpaper);
+  chip.addEventListener('click', () => applyBgRecipe(recipe));
+  return chip;
+}
+
+function renderBgGrid(): void {
+  const grid = $<HTMLDivElement>('#bg-grid');
+  grid.innerHTML = '';
+  grid.className = `bg-grid bg-grid-${bgKind}`;
+  for (const p of BG_PRESETS[bgKind]) {
+    const cell = document.createElement('button');
+    cell.type = 'button';
+    cell.className = 'bg-cell';
+    cell.id = `bg-${p.id}`;
+    cell.dataset.tip = p.label;
+    cell.dataset.look = bgLook(p.colors, p.wallpaper);
+    cell.setAttribute('aria-label', p.label);
+    paintSwatch(cell, p.colors, p.wallpaper);
+    cell.addEventListener('click', () => applyBgPreset(p));
+    grid.appendChild(cell);
+  }
+}
+
+function bgNote(text: string): HTMLSpanElement {
+  const note = document.createElement('span');
+  note.className = 'bg-note';
+  note.textContent = text;
+  return note;
+}
+
+function renderBgStrips(): void {
+  const recent = $<HTMLDivElement>('#bg-recent');
+  recent.innerHTML = '';
+  if (bgLibrary.recent.length === 0) recent.appendChild(bgNote('用过的背景会留在这里'));
+  bgLibrary.recent.forEach((recipe, i) => {
+    recent.appendChild(bgChip(recipe, `bg-recent-${i}`));
+  });
+
+  const saved = $<HTMLDivElement>('#bg-saved');
+  saved.innerHTML = '';
+  if (bgLibrary.saved.length === 0) saved.appendChild(bgNote('保存后可在新截图一键复用'));
+  bgLibrary.saved.forEach((recipe, i) => {
+    const item = document.createElement('div');
+    item.className = 'bg-saved-item';
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'bg-del';
+    del.id = `bg-saved-del-${i}`;
+    del.dataset.tip = '删除预设';
+    del.innerHTML = iconSvg('close');
+    del.addEventListener('click', () => {
+      bgLibrary.saved.splice(i, 1);
+      persistBgLibrary();
+      syncBgPanel();
+    });
+    item.append(bgChip(recipe, `bg-saved-${i}`), del);
+    saved.appendChild(item);
+  });
+}
+
+function syncBgActive(): void {
+  const bg = currentBg();
+  const look = bg ? bgLook(bg.colors, bg.wallpaper) : '';
+  for (const chip of el.bgPanel.querySelectorAll<HTMLElement>('.bg-cell, .bg-chip')) {
+    chip.classList.toggle('active', look !== '' && chip.dataset.look === look);
+  }
+}
+
+function syncBgPanel(): void {
+  if (!bgOpen) return;
+  const bg = currentBg();
+  for (const kind of ['gradient', 'wallpaper', 'solid'] as const) {
+    $<HTMLButtonElement>(`#bg-tab-${kind}`).classList.toggle('active', bgKind === kind);
+  }
+  renderBgGrid();
+  renderBgStrips();
+  syncBgActive();
+
+  const setRange = (id: string, value: number | null) => {
+    const input = $<HTMLInputElement>(id);
+    const out = input.parentElement?.querySelector('.bg-row-val');
+    input.disabled = !bg || (id === '#bg-padding' && bgLibrary.autoBalance);
+    input.value = String(value ?? 0);
+    if (out) out.textContent = value === null ? '--' : String(value);
+  };
+  setRange('#bg-padding', bg?.padding ?? null);
+  setRange('#bg-radius', bg?.radius ?? null);
+  setRange('#bg-outer', bg?.outerRadius ?? null);
+
+  const shadow = $<HTMLInputElement>('#bg-shadow');
+  shadow.checked = bg?.shadow ?? true;
+  shadow.disabled = !bg;
+  $<HTMLInputElement>('#bg-auto-balance').checked = bgLibrary.autoBalance;
+  $<HTMLInputElement>('#bg-auto-frame').checked = bgLibrary.autoFrame;
+  $<HTMLButtonElement>('#bg-save').disabled = !bg;
 }
 
 function buildBgPanel(): void {
   el.bgPanel.innerHTML = '';
-  for (const p of BG_PRESETS) {
-    const chip = document.createElement('button');
-    chip.className = 'bg-chip';
-    chip.id = `bg-${p.id}`;
-    chip.dataset.tip = p.label;
-    chip.style.background = p.colors
-      ? p.colors[0] === p.colors[1]
-        ? p.colors[0]
-        : `linear-gradient(135deg, ${p.colors[0]}, ${p.colors[1]})`
-      : 'transparent';
-    chip.addEventListener('click', () => {
-      if (!store) return;
-      const doc = store.doc;
-      const pad = Math.round(doc.size.width / 24);
-      const radius = Math.max(8, Math.round(doc.size.width / 80));
-      commit({
-        type: 'setBackground',
-        background: p.colors
-          ? { colors: p.colors, padding: pad, radius, shadow: true }
-          : null,
-      });
-      requestRender();
-    });
-    el.bgPanel.appendChild(chip);
-  }
-}
 
-function activeBgId(): string | null {
-  const bg = store?.doc.background;
-  if (!bg?.colors) return null;
-  const preset = BG_PRESETS.find(
-    (p) => p.colors && p.colors[0] === bg.colors![0] && p.colors[1] === bg.colors![1],
+  const head = document.createElement('div');
+  head.className = 'bg-head';
+  const title = document.createElement('span');
+  title.className = 'bg-title';
+  title.textContent = '背景';
+  const reset = document.createElement('button');
+  reset.type = 'button';
+  reset.className = 'act bg-reset';
+  reset.id = 'bg-reset';
+  reset.dataset.tip = '移除背景';
+  reset.textContent = '原图';
+  reset.addEventListener('click', () => removeBg());
+  head.append(title, reset);
+  el.bgPanel.appendChild(head);
+
+  const seg = document.createElement('div');
+  seg.className = 'bg-seg';
+  for (const [kind, label] of [
+    ['gradient', '渐变'],
+    ['wallpaper', '壁纸'],
+    ['solid', '纯色'],
+  ] as const) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'bg-seg-btn';
+    button.id = `bg-tab-${kind}`;
+    button.textContent = label;
+    button.addEventListener('click', () => {
+      bgKind = kind;
+      syncBgPanel();
+    });
+    seg.appendChild(button);
+  }
+  el.bgPanel.appendChild(seg);
+
+  const grid = document.createElement('div');
+  grid.className = 'bg-grid';
+  grid.id = 'bg-grid';
+  el.bgPanel.appendChild(grid);
+
+  el.bgPanel.appendChild(bgSection('最近'));
+  const recent = document.createElement('div');
+  recent.className = 'bg-strip';
+  recent.id = 'bg-recent';
+  el.bgPanel.appendChild(recent);
+
+  const saveButton = document.createElement('button');
+  saveButton.type = 'button';
+  saveButton.className = 'bg-add';
+  saveButton.id = 'bg-save';
+  saveButton.dataset.tip = '保存当前背景';
+  saveButton.setAttribute('aria-label', '保存当前背景');
+  saveButton.innerHTML = iconSvg('plus');
+  saveButton.addEventListener('click', () => {
+    const bg = currentBg();
+    if (!bg) return;
+    const recipe = recipeOf(bg, bgLabel, kindOfStyle(bg));
+    bgLibrary.saved = [recipe, ...bgLibrary.saved.filter((r) => !sameLook(r, recipe))].slice(
+      0,
+      MAX_SAVED,
+    );
+    persistBgLibrary();
+    syncBgPanel();
+  });
+  el.bgPanel.appendChild(bgSection('保存', saveButton));
+  const saved = document.createElement('div');
+  saved.className = 'bg-strip';
+  saved.id = 'bg-saved';
+  el.bgPanel.appendChild(saved);
+
+  const controls = document.createElement('div');
+  controls.className = 'bg-controls';
+  controls.append(
+    bgRange('边距', 'bg-padding', 0, 120, 'padding'),
+    bgRange('圆角', 'bg-radius', 0, 48, 'radius'),
+    bgRange('外框圆角', 'bg-outer', 0, 120, 'outerRadius'),
   );
-  return preset?.id ?? null;
+  const toggles = document.createElement('div');
+  toggles.className = 'bg-toggles';
+  toggles.append(
+    bgCheck('阴影', 'bg-shadow', (on) => {
+      const bg = currentBg();
+      if (!bg) return;
+      applyBgStyle({ ...bg, shadow: on }, bgLabel, kindOfStyle(bg));
+    }),
+    bgCheck('自动平衡', 'bg-auto-balance', (on) => {
+      bgLibrary.autoBalance = on;
+      persistBgLibrary();
+      const bg = currentBg();
+      if (on && bg) applyBgStyle({ ...bg, padding: autoPadding() }, bgLabel, kindOfStyle(bg));
+      else syncBgPanel();
+    }),
+    bgCheck('新截图自动套用', 'bg-auto-frame', (on) => {
+      bgLibrary.autoFrame = on;
+      persistBgLibrary();
+    }),
+  );
+  controls.appendChild(toggles);
+  el.bgPanel.appendChild(controls);
 }
 
 /* ---------- 载入截图 ---------- */
@@ -911,12 +1265,18 @@ async function loadIntoEditor(path: string): Promise<void> {
   closeOcr(); // 换了图,上一张的识别结果不再相关
   const size = { width: img.naturalWidth, height: img.naturalHeight };
   const doc = createDoc(path, size);
+  // 新截图自动套用上次成品背景:等宽高已知再算自动边距
+  if (bgLibrary.autoFrame && bgLibrary.last) {
+    doc.background = styleOf(bgLibrary.last);
+    if (bgLibrary.autoBalance) doc.background.padding = autoPaddingFor(size);
+  }
   images = new Map([[path, img]]);
   store = new EditorStore(doc);
   staged = { path: isPristine(doc) ? path : null, dirty: !isPristine(doc) };
   counter = 1;
   draft = null;
   cropDraft = null;
+  bgDraft = null;
 
   // 线宽随图像分辨率自适应(4K 图上 3px 的线看不见);具体选哪一档由用户记忆决定
   const base = Math.max(2, Math.round(size.width / 960));
@@ -927,6 +1287,7 @@ async function loadIntoEditor(path: string): Promise<void> {
   el.toolbar.hidden = false;
   el.actions.hidden = false;
   buildToolOptions();
+  syncBgPanel();
   render();
 }
 
@@ -936,9 +1297,11 @@ function imagePos(e: PointerEvent | MouseEvent): { x: number; y: number } {
   const fx = el.canvas.width / rect.width;
   const fy = el.canvas.height / rect.height;
   const crop = store?.doc.crop;
+  // 画布 = 留白 + 图像 - 裁剪原点;标注坐标要减掉留白
+  const pad = currentBg()?.padding ?? 0;
   return {
-    x: (e.clientX - rect.left) * fx + (crop?.x ?? 0),
-    y: (e.clientY - rect.top) * fy + (crop?.y ?? 0),
+    x: (e.clientX - rect.left) * fx + (crop?.x ?? 0) - pad,
+    y: (e.clientY - rect.top) * fy + (crop?.y ?? 0) - pad,
   };
 }
 
@@ -947,9 +1310,10 @@ function cssFromImage(x: number, y: number): { left: number; top: number } {
   const fx = rect.width / el.canvas.width;
   const fy = rect.height / el.canvas.height;
   const crop = store?.doc.crop;
+  const pad = currentBg()?.padding ?? 0;
   return {
-    left: (x - (crop?.x ?? 0)) * fx,
-    top: (y - (crop?.y ?? 0)) * fy,
+    left: (x - (crop?.x ?? 0) + pad) * fx,
+    top: (y - (crop?.y ?? 0) + pad) * fy,
   };
 }
 
@@ -1140,8 +1504,9 @@ function showCropBar(): void {
   const rect = el.canvas.getBoundingClientRect();
   const f = rect.width / el.canvas.width;
   const crop = store?.doc.crop;
-  const left = (cropDraft!.x - (crop?.x ?? 0)) * f;
-  const top = (cropDraft!.y + cropDraft!.height - (crop?.y ?? 0)) * f;
+  const pad = currentBg()?.padding ?? 0;
+  const left = (cropDraft!.x - (crop?.x ?? 0) + pad) * f + rect.left;
+  const top = (cropDraft!.y + cropDraft!.height - (crop?.y ?? 0) + pad) * f + rect.top;
   el.cropBar.innerHTML = '';
   const apply = actButton('check', '应用裁剪 ⏎', () => applyCrop(), 'crop-apply');
   apply.classList.add('primary');
@@ -1162,6 +1527,12 @@ function applyCrop(): void {
   commit({ type: 'setCrop', rect: cropDraft });
   cropDraft = null;
   hideCropBar();
+  // 自动平衡的边距跟着裁剪后的短边走,不会因为裁掉一条边而失衡
+  const bg = store.doc.background;
+  if (bg && bgLibrary.autoBalance) {
+    const padding = autoPadding();
+    if (padding !== bg.padding) commit({ type: 'setBackground', background: { ...bg, padding } });
+  }
   requestRender();
 }
 
@@ -1245,6 +1616,7 @@ function setTool(next: Tool): void {
   if (tool !== 'crop') cancelCrop();
   closeTextEntry();
   bgOpen = false;
+  bgDraft = null;
   el.bgPanel.hidden = true;
   buildToolOptions();
   requestRender();
@@ -1306,6 +1678,15 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (e.key === 'Escape') {
+    if (bgOpen) {
+      bgOpen = false;
+      el.bgPanel.hidden = true;
+      if (bgDraft) {
+        bgDraft = null;
+        requestRender();
+      }
+      return;
+    }
     if (cropDraft) cancelCrop();
     else draft = null;
     requestRender();

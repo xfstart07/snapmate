@@ -7,6 +7,7 @@ import {
   type Shape,
   type SpotlightBlend,
 } from './index';
+import { WALLPAPERS, type WallpaperDef } from './wallpapers';
 
 
 /**
@@ -57,6 +58,14 @@ export interface Ctx2D {
     y0: number,
     x1: number,
     y1: number,
+  ): { addColorStop(offset: number, color: string): void };
+  createRadialGradient(
+    x0: number,
+    y0: number,
+    r0: number,
+    x1: number,
+    y1: number,
+    r1: number,
   ): { addColorStop(offset: number, color: string): void };
   save(): void;
   restore(): void;
@@ -418,9 +427,32 @@ function drawSpotlight(ctx: Ctx2D, spots: Shape[], view: Rect): void {
   }
 }
 
-/** 背景衬底:渐变/纯色圆角矩形 + 投影 */
+/** 壁纸:双色底 + 径向光斑,裁剪交给调用方 */
+export function paintWallpaper(ctx: Ctx2D, def: WallpaperDef, w: number, h: number): void {
+  const base = ctx.createLinearGradient(0, 0, w, h);
+  base.addColorStop(0, def.base[0]);
+  base.addColorStop(1, def.base[1]);
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, w, h);
+  const long = Math.max(w, h);
+  for (const blob of def.blobs) {
+    const cx = blob.x * w;
+    const cy = blob.y * h;
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, blob.radius * long);
+    g.addColorStop(0, blob.color);
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  }
+}
+
+/** 背景衬底:渐变/壁纸圆角矩形 + 投影 */
 function drawBackdrop(ctx: Ctx2D, bg: BgStyle, w: number, h: number): void {
-  if (!bg.colors) return;
+  const wallpaper = bg.wallpaper ? WALLPAPERS[bg.wallpaper] : undefined;
+  if (!bg.colors && !wallpaper) return;
+  const radius = Math.max(0, bg.outerRadius ?? Math.max(16, bg.radius + 10));
+
+  // 投影先按外框形状铺一层底色,再由裁剪区内的渐变/壁纸盖住
   ctx.save();
   if (bg.shadow) {
     ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
@@ -428,16 +460,28 @@ function drawBackdrop(ctx: Ctx2D, bg: BgStyle, w: number, h: number): void {
     ctx.shadowOffsetY = 12;
   }
   ctx.beginPath();
-  ctx.roundRect(0, 0, w, h, Math.max(16, bg.radius + 10));
-  if (bg.colors[0] === bg.colors[1]) {
-    ctx.fillStyle = bg.colors[0];
-  } else {
-    const g = ctx.createLinearGradient(0, 0, w, h);
-    g.addColorStop(0, bg.colors[0]);
-    g.addColorStop(1, bg.colors[1]);
-    ctx.fillStyle = g;
-  }
+  ctx.roundRect(0, 0, w, h, radius);
+  ctx.fillStyle = bg.colors?.[0] ?? wallpaper?.base[0] ?? '#101014';
   ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(0, 0, w, h, radius);
+  ctx.clip();
+  if (wallpaper) {
+    paintWallpaper(ctx, wallpaper, w, h);
+  } else if (bg.colors) {
+    if (bg.colors[0] === bg.colors[1]) {
+      ctx.fillStyle = bg.colors[0];
+    } else {
+      const g = ctx.createLinearGradient(0, 0, w, h);
+      g.addColorStop(0, bg.colors[0]);
+      g.addColorStop(1, bg.colors[1]);
+      ctx.fillStyle = g;
+    }
+    ctx.fillRect(0, 0, w, h);
+  }
   ctx.restore();
 }
 

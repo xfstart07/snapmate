@@ -51,6 +51,11 @@ function mockCtx(): Ctx2D & { calls: string[] } {
     measureText: () => ({ width: 10 }),
     setLineDash: rec('setLineDash'),
     createLinearGradient: () => ({ addColorStop: () => {} }),
+    createRadialGradient: (...args) => {
+      calls.push('createRadialGradient');
+      void args;
+      return { addColorStop: () => {} };
+    },
     save: rec('save'),
     restore: rec('restore'),
     translate: rec('translate'),
@@ -312,6 +317,22 @@ describe('M2:区域效果与背景', () => {
     const ctx = mockCtx();
     renderDoc(ctx, doc, () => ({ naturalWidth: 800, width: 800 }));
     expect(ctx.calls.indexOf('roundRect')).toBeLessThan(ctx.calls.indexOf('drawImage'));
-    expect(ctx.calls.filter((c) => c === 'roundRect').length).toBe(2); // 背景 + 底图圆角 clip
+    // roundRect ×3:外框投影 + 外框裁剪 + 底图圆角 clip
+    expect(ctx.calls.filter((c) => c === 'roundRect').length).toBe(3);
+  });
+
+  it('壁纸背景:径向光斑绘制,不受 colors 为空影响', () => {
+    const doc = createDoc('k', { width: 800, height: 600 });
+    doc.background = {
+      colors: null,
+      wallpaper: 'aurora',
+      padding: 30,
+      radius: 10,
+      outerRadius: 0,
+      shadow: false,
+    };
+    const ctx = mockCtx();
+    renderDoc(ctx, doc, () => ({}));
+    expect(ctx.calls.filter((c) => c === 'createRadialGradient').length).toBe(3);
   });
 });

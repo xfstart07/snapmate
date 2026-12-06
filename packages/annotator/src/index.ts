@@ -18,12 +18,16 @@ export interface Rect extends Point, Size {}
 
 /** 背景衬底样式(编辑器层提供预设;引擎只认这份结构) */
 export interface BgStyle {
-  /** null = 透明;否则两色(相同则视为纯色) */
+  /** null = 无底色;否则两色(相同则视为纯色)。壁纸模式下作为兜底底色 */
   colors: [string, string] | null;
+  /** 内置壁纸 id(见 WALLPAPERS);有值时覆盖 colors 的绘制 */
+  wallpaper?: string;
   /** 图像四周留白(文档单位) */
   padding: number;
   /** 图像圆角 */
   radius: number;
+  /** 外框圆角;缺省 = 图像圆角 + 10 */
+  outerRadius?: number;
   shadow: boolean;
 }
 
@@ -199,8 +203,10 @@ export function normalizeRect(a: Point, b: Point): Rect {
 export {
   drawShape,
   outputSize,
+  paintWallpaper,
   renderDoc,
   type Ctx2D,
   type RenderOptions,
 } from './render';
+export { WALLPAPERS, type WallpaperBlob, type WallpaperDef } from './wallpapers';
 export { EditorStore } from './history';
