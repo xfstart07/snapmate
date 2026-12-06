@@ -106,16 +106,20 @@ test('录屏:摄像头气泡与点击/按键高亮随录制出现', async ({ app
     .poll(
       () =>
         camera.evaluate(() => {
-          const video = document.querySelector('#cam') as HTMLVideoElement;
           const canvas = document.querySelector('#view') as HTMLCanvasElement;
           const fallback = document.querySelector('#fallback') as HTMLDivElement;
           const ctx = canvas.getContext('2d')!;
           const center = ctx.getImageData(320, 320, 1, 1).data;
           const corner = ctx.getImageData(2, 2, 1, 1).data;
+          const hook = (
+            window as unknown as {
+              __snapmateCamera: { state(): string; frames(): number };
+            }
+          ).__snapmateCamera;
           return {
-            state: (window as unknown as { __snapmateCamera: { state(): string } }).__snapmateCamera
-              .state(),
-            videoWidth: video.videoWidth,
+            state: hook.state(),
+            canvas: canvas.width,
+            hasFrames: hook.frames() > 0,
             fallbackHidden: fallback.hidden,
             bodyBg: getComputedStyle(document.body).backgroundColor,
             centerAlpha: center[3],
@@ -126,7 +130,8 @@ test('录屏:摄像头气泡与点击/按键高亮随录制出现', async ({ app
     )
     .toEqual({
       state: 'live',
-      videoWidth: 640,
+      canvas: 640,
+      hasFrames: true,
       fallbackHidden: true,
       bodyBg: 'rgba(0, 0, 0, 0)',
       centerAlpha: 255,
@@ -151,6 +156,8 @@ test('录屏:摄像头气泡与点击/按键高亮随录制出现', async ({ app
       ),
     )
     .toEqual({ rings: 1, key: '⌘K' });
+  // 让涟漪/键帽真的画进下一帧再停,顺便覆盖动画存在的时间窗
+  await input.waitForTimeout(250);
 
   await control.locator('#stop').click();
   const result = await windowWithPath(app, '/recording/');

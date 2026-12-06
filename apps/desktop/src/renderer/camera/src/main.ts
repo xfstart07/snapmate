@@ -1,11 +1,11 @@
-const video = document.querySelector<HTMLVideoElement>('#cam')!;
 const view = document.querySelector<HTMLCanvasElement>('#view')!;
 const fallback = document.querySelector<HTMLDivElement>('#fallback')!;
 const reason = document.querySelector<HTMLSpanElement>('#reason')!;
 const ctx = view.getContext('2d')!;
 
 let stream: MediaStream | null = null;
-let state: 'live' | 'error' = 'error';
+let state: 'live' | 'error' | 'starting' = 'starting';
+let frameCount = 0;
 
 function showFallback(message: string): void {
   state = 'error';
@@ -14,22 +14,41 @@ function showFallback(message: string): void {
   view.hidden = true;
 }
 
-/** 帧循环:把视频按圆形裁好画进 canvas,圆外保持透明 */
-function paint(): void {
+/** 把一帧按圆形裁好画进 canvas,圆外保持透明;自拍视角水平镜像 */
+function paint(frame: unknown): void {
   const size = view.width;
-  if (video.readyState >= 2) {
-    ctx.clearRect(0, 0, size, size);
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
-    ctx.clip();
-    // 自拍视角:水平镜像
-    ctx.translate(size, 0);
-    ctx.scale(-1, 1);
-    ctx.drawImage(video, 0, 0, size, size);
-    ctx.restore();
+  ctx.clearRect(0, 0, size, size);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.translate(size, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(frame as CanvasImageSource, 0, 0, size, size);
+  ctx.restore();
+  frameCount += 1;
+}
+
+/** MediaStreamTrackProcessor 只给 JS 送 VideoFrame,不建视频图层 */
+interface FrameProcessor {
+  readonly readable: ReadableStream<unknown>;
+}
+type ProcessorCtor = new (init: {
+  track: MediaStreamTrack;
+  maxBufferSize?: number;
+}) => FrameProcessor;
+
+async function pump(processor: FrameProcessor): Promise<void> {
+  const reader = processor.readable.getReader();
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    try {
+      if (value) paint(value);
+    } finally {
+      (value as { close?: () => void } | null)?.close?.();
+    }
   }
-  requestAnimationFrame(paint);
 }
 
 async function start(): Promise<void> {
@@ -38,12 +57,18 @@ async function start(): Promise<void> {
       video: { width: 640, height: 640 },
       audio: false,
     });
-    video.srcObject = stream;
-    await video.play();
+    const Ctor = (
+      window as unknown as { MediaStreamTrackProcessor?: ProcessorCtor }
+    ).MediaStreamTrackProcessor;
+    if (!Ctor) {
+      showFallback('当前系统不支持摄像头预览');
+      return;
+    }
     view.width = 640;
     view.height = 640;
+    const processor = new Ctor({ track: stream.getVideoTracks()[0], maxBufferSize: 2 });
     state = 'live';
-    requestAnimationFrame(paint);
+    void pump(processor);
   } catch (err) {
     const name = err instanceof DOMException ? err.name : '';
     showFallback(name === 'NotAllowedError' ? '未允许摄像头' : '摄像头不可用');
@@ -59,5 +84,6 @@ window.addEventListener('beforeunload', () => {
 Object.assign(window, {
   __snapmateCamera: {
     state: () => state,
+    frames: () => frameCount,
   },
 });

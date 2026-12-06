@@ -11,9 +11,9 @@
   </head>
   <body>
     <div class="bubble">
-      <!-- 摄像头帧先画进 canvas 再上屏:video 图层在透明窗口里会让整块窗口变成不透明 -->
+      <!-- 摄像头帧经 MediaStreamTrackProcessor 直接画进 canvas:
+           页面里只要有一个正在播放的 video 图层,透明窗口就会被 Chromium 变成整块不透明 -->
       <canvas id="view"></canvas>
-      <video id="cam" class="source" autoplay playsinline muted></video>
       <div id="fallback" class="fallback" hidden>
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path

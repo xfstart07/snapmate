@@ -247,8 +247,11 @@ export class RecorderService {
       skipTaskbar: true,
       alwaysOnTop: true,
       roundedCorners: false,
+      hiddenInMissionControl: true,
       show: false,
       backgroundColor: '#00000000',
+      // 非激活面板:不抢前台,透明窗口在面板类上也不会被系统补一层不透明底
+      ...(process.platform === 'darwin' ? { type: 'panel' as const } : {}),
       webPreferences: {
         backgroundThrottling: false,
       },

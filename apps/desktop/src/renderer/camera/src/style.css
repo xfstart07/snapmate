@@ -22,26 +22,22 @@ body {
     0 0 0 1px rgba(0, 0, 0, 0.35),
     0 10px 30px rgba(0, 0, 0, 0.38);
   -webkit-app-region: drag;
+  /* border-radius 只影响绘制;正在上屏的视频帧会让 canvas 图层变不透明,
+     必须用 clip-path 真正裁掉圆外的图层像素 */
+  clip-path: circle(50% at 50% 50%);
   cursor: grab;
 }
 .bubble:active {
   cursor: grabbing;
 }
 
+
 canvas {
   width: 100%;
   height: 100%;
   display: block;
   border-radius: 50%;
-}
-
-/* 源视频只负责解码,不上屏;它的图层出现在透明窗口里会让窗口变不透明 */
-.source {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
+  clip-path: circle(50% at 50% 50%);
 }
 
 .fallback {
