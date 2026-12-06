@@ -106,6 +106,9 @@ const bridge: SnapmateBridge = {
       ipcRenderer.removeListener('editor:save-project', handler);
     };
   },
+  setShortcutCapture: (active: boolean): void => {
+    ipcRenderer.send('settings:capture-shortcut', active);
+  },
 };
 
 contextBridge.exposeInMainWorld('snapmate', bridge);

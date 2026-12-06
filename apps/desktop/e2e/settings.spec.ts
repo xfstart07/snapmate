@@ -181,11 +181,29 @@ test('设置:快捷键可重录并写回,冲突行标红', async ({ app }) => {
 
   await win.click('[data-field="hotkeyRegion"]');
   await expect(win.locator('[data-field="hotkeyRegion"]')).toHaveText('按下快捷键…');
+  // 录制期间应用菜单与全局热键让位,否则按 ⌘Q/⌘O 会直接触发功能
+  await expect
+    .poll(() =>
+      app.evaluate(({ Menu, globalShortcut }) => ({
+        menuGone: Menu.getApplicationMenu() === null,
+        regionReleased: !globalShortcut.isRegistered('CommandOrControl+Shift+A'),
+      })),
+    )
+    .toEqual({ menuGone: true, regionReleased: true });
+
   await win.keyboard.press('Control+Alt+k');
   await expect
     .poll(() => hook(app, 'getSettings'))
     .toEqual(defaults({ hotkeyRegion: 'Control+Alt+K' }));
   await expect(win.locator('[data-field="hotkeyRegion"]')).toHaveText('⌃⌥K');
+  await expect
+    .poll(() =>
+      app.evaluate(({ Menu, globalShortcut }) => ({
+        menuBack: Menu.getApplicationMenu() !== null,
+        newRegionRegistered: globalShortcut.isRegistered('Control+Alt+K'),
+      })),
+    )
+    .toEqual({ menuBack: true, newRegionRegistered: true });
   // 不只是落盘:main 必须真的用新组合重新注册了全局热键
   const status = await win.evaluate(() => window.snapmate.hotkeyStatus());
   expect(status.find((item) => item.action === 'region')).toEqual({

@@ -50,6 +50,11 @@ function apply(settings: Settings): ShortcutStatus[] {
   return [...statuses];
 }
 
+/** 录制新快捷键期间临时释放这五个全局键;resume 走 rebindShortcuts */
+export function suspendShortcuts(): void {
+  for (const binding of statuses) globalShortcut.unregister(binding.accelerator);
+}
+
 export function shortcutStatus(): ShortcutStatus[] {
   return [...statuses];
 }

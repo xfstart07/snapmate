@@ -299,6 +299,7 @@ function stopCapture(): void {
   capturing = null;
   hotkeyButtons.get(field)!.classList.remove('capturing');
   renderHotkey(field);
+  snap.setShortcutCapture(false);
 }
 
 function startCapture(field: HotkeyField): void {
@@ -312,6 +313,7 @@ function startCapture(field: HotkeyField): void {
   const button = hotkeyButtons.get(field)!;
   button.classList.add('capturing');
   button.textContent = '按下快捷键…';
+  snap.setShortcutCapture(true);
 }
 
 window.addEventListener(
@@ -352,6 +354,8 @@ window.addEventListener(
 );
 
 window.addEventListener('blur', stopCapture);
+// 极端情况下窗口被直接关掉:菜单与全局热键也要恢复
+window.addEventListener('beforeunload', () => snap.setShortcutCapture(false));
 window.addEventListener(
   'pointerdown',
   (event) => {

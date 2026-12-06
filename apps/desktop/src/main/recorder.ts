@@ -207,17 +207,26 @@ export class RecorderService {
     this.camera = null;
   }
 
-  /** 等窗口真正上屏,给 SCK 的窗口枚举留一拍 */
+  /**
+   * 等窗口真正上屏,给 SCK 的窗口枚举留一拍。
+   * ready-to-show 只发一次:页面加载很快时事件可能早于监听器,isLoading() 是兜底。
+   */
   private async settleOverlay(win: BrowserWindow): Promise<void> {
-    await new Promise<void>((resolve) => {
-      if (win.isVisible()) return resolve();
-      const timer = setTimeout(resolve, 3000);
-      win.once('ready-to-show', () => {
-        clearTimeout(timer);
-        win.showInactive();
-        resolve();
+    if (!win.isVisible()) {
+      await new Promise<void>((resolve) => {
+        let settled = false;
+        const show = (): void => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          if (!win.isDestroyed()) win.showInactive();
+          resolve();
+        };
+        const timer = setTimeout(show, 1500);
+        win.once('ready-to-show', show);
+        if (!win.webContents.isLoading()) show();
       });
-    });
+    }
     await new Promise((resolve) => setTimeout(resolve, 180));
   }
 

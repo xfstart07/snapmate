@@ -172,6 +172,8 @@ export interface SnapmateBridge {
   onProject(cb: (payload: ProjectPayload) => void): () => void;
   /** 菜单「保存工程…」:main 通知编辑器把当前文档发回来 */
   onSaveProjectRequest(cb: () => void): () => void;
+  /** 录制快捷键期间暂停应用菜单与全局热键,避免 ⌘Q/⌘O 被菜单抢走 */
+  setShortcutCapture(active: boolean): void;
 }
 
 /** 打开 .snapmate 工程后交给编辑器的载荷 */

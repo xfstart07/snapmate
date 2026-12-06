@@ -46,6 +46,7 @@ export interface IpcDeps {
   ) => Promise<string | null>;
   pickProject: () => Promise<void>;
   openProject: (path: string) => Promise<void>;
+  setShortcutCapture: (active: boolean) => void;
 }
 
 /** e2e 观察 Quick Access:原生拖拽落点无法在测试里模拟,验证"确实把哪个文件交给了系统拖拽" */
@@ -105,6 +106,7 @@ export function registerIpc(deps: IpcDeps): void {
     saveProject,
     pickProject,
     openProject,
+    setShortcutCapture,
   } = deps;
 
   ipcMain.handle('app:info', (): AppInfo => ({
@@ -208,6 +210,9 @@ export function registerIpc(deps: IpcDeps): void {
     return saveProject(BrowserWindow.fromWebContents(event.sender), imagePath, docJson);
   });
   ipcMain.handle('project:pick', (): Promise<void> => pickProject());
+  ipcMain.on('settings:capture-shortcut', (_e, active: unknown) => {
+    if (typeof active === 'boolean') setShortcutCapture(active);
+  });
   ipcMain.handle('project:open', (_e, path: unknown): Promise<void> => {
     return typeof path === 'string' && path ? openProject(path) : Promise.resolve();
   });

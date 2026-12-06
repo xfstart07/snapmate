@@ -74,3 +74,21 @@ export function appMenuTemplate(h: AppMenuHandlers): MenuItemConstructorOptions[
 export function installAppMenu(h: AppMenuHandlers): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(h)));
 }
+
+let suspendedMenu: Menu | null = null;
+
+/**
+ * 录制新快捷键期间摘下整份应用菜单:否则 ⌘Q/⌘O/⌘W 会先被菜单抢走,
+ * 用户根本录不到这些组合。恢复时把原来那份 Menu 对象挂回去,避免重建偏差。
+ */
+export function suspendAppMenu(): void {
+  if (suspendedMenu) return;
+  suspendedMenu = Menu.getApplicationMenu();
+  Menu.setApplicationMenu(null);
+}
+
+export function resumeAppMenu(): void {
+  if (!suspendedMenu) return;
+  Menu.setApplicationMenu(suspendedMenu);
+  suspendedMenu = null;
+}

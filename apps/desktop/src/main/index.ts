@@ -30,7 +30,7 @@ import { createHudSurface } from './hudWindow';
 import { OcrService } from './ocr';
 import { openOnboardingWindow } from './onboardingWindow';
 import { dragLog, registerIpc, searchHistory } from './ipc';
-import { installAppMenu } from './menu';
+import { installAppMenu, resumeAppMenu, suspendAppMenu } from './menu';
 import { OverlayManager } from './overlay';
 import {
   openPermissionSettings,
@@ -52,6 +52,7 @@ import {
   rebindShortcuts,
   registerShortcuts,
   shortcutStatus,
+  suspendShortcuts,
   unregisterShortcuts,
 } from './shortcuts';
 import { Shield } from './shield';
@@ -182,6 +183,23 @@ async function pickProject(): Promise<void> {
   const owner = editorWindow && !editorWindow.isDestroyed() ? editorWindow : null;
   const picked = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
   if (!picked.canceled && picked.filePaths[0]) await openProjectFile(picked.filePaths[0]);
+}
+
+/**
+ * 录制新快捷键时,应用菜单(⌘Q/⌘O/⌘W)和五组全局热键必须先让位,
+ * 否则用户按下想录入的组合会直接触发对应功能。菜单整份摘下再挂回。
+ */
+let shortcutCaptureActive = false;
+function setShortcutCapture(active: boolean): void {
+  if (active === shortcutCaptureActive) return;
+  shortcutCaptureActive = active;
+  if (active) {
+    suspendAppMenu();
+    suspendShortcuts();
+    return;
+  }
+  resumeAppMenu();
+  rebindShortcuts(settings.get());
 }
 
 /** 菜单「保存工程…」:文档在 renderer,主进程只能发请求 */
@@ -855,6 +873,7 @@ app.whenReady().then(() => {
     saveProject,
     pickProject,
     openProject: openProjectFile,
+    setShortcutCapture,
   });
 
   // 首次启动的权限引导:只弹一次;测试环境跳过,免得每个用例都被欢迎窗口干扰
