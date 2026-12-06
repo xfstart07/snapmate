@@ -37,6 +37,12 @@ import {
   type BgRecipe,
 } from './bgPresets';
 import {
+  DEFAULT_COUNTER_SIZE,
+  DEFAULT_MAG_STROKE,
+  DEFAULT_MAG_ZOOM,
+  DEFAULT_SPOTLIGHT_DIM,
+  DEFAULT_TEXT_RADIUS,
+  DEFAULT_TEXT_SIZE,
   FONT_CHOICES,
   MAX_EFFECT_STRENGTH,
   MAX_FONT_SIZE,
@@ -59,6 +65,7 @@ import {
   fontStack,
   parseToolSettings,
   serializeToolSettings,
+  type FontId,
   type LensShape,
   type ShapeTool,
   type ToolSettings,
@@ -152,6 +159,8 @@ let selectedId: string | null = null;
 /** 拖动选中的对象时的预览;松手才提交 updateShape */
 let moveDraft: Shape | null = null;
 let moving: { id: string; start: { x: number; y: number }; origin: Shape } | null = null;
+/** 属性条拖动滑杆时的预览;change 才提交 updateShape(一次拖拽 = 一步撤销) */
+let propDraft: Shape | null = null;
 /** 正在二次编辑的文字 shape;提交时 updateShape 而不是 addShape */
 let editingTextId: string | null = null;
 
@@ -218,6 +227,10 @@ function render(): void {
   if (!store) return;
   let doc = bgDraft ? { ...store.doc, background: bgDraft } : store.doc;
   // 拖动选中的对象 / 二次编辑文字:预览用草稿,文档与撤销栈不动
+  if (propDraft) {
+    const styled = propDraft;
+    doc = { ...doc, shapes: doc.shapes.map((s) => (s.id === styled.id ? styled : s)) };
+  }
   if (moveDraft) {
     const draftShape = moveDraft;
     doc = { ...doc, shapes: doc.shapes.map((s) => (s.id === draftShape.id ? draftShape : s)) };
@@ -238,26 +251,38 @@ function render(): void {
   // 选择框:对象在图像坐标系里,画到画布要补留白/裁剪偏移
   const selected = tool === 'select' ? selectedShape() : null;
   if (selected && selected.id !== editingTextId) {
-    const base = moveDraft?.id === selected.id ? moveDraft : selected;
+    const base =
+      propDraft?.id === selected.id
+        ? propDraft
+        : moveDraft?.id === selected.id
+          ? moveDraft
+          : selected;
     const r = shapeBounds(base);
     if (r) {
       const offX = (doc.background?.padding ?? 0) - (doc.crop?.x ?? 0);
       const offY = (doc.background?.padding ?? 0) - (doc.crop?.y ?? 0);
       const w = el.canvas.width;
       const s = Math.max(5, w / 220);
-      const x = r.x + offX;
-      const y = r.y + offY;
+      // 外扩一点,别和对象自身的描边叠在一起;先垫白边,亮图暗图都看得清
+      const pad = Math.max(2, s * 0.7);
+      const x = r.x + offX - pad;
+      const y = r.y + offY - pad;
+      const rw = r.width + pad * 2;
+      const rh = r.height + pad * 2;
       ctx.save();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = Math.max(3, w / 450);
+      ctx.strokeRect(x, y, rw, rh);
       ctx.strokeStyle = canvasCropColor();
       ctx.lineWidth = Math.max(1.5, w / 700);
-      ctx.setLineDash([]);
-      ctx.strokeRect(x, y, r.width, r.height);
+      ctx.strokeRect(x, y, rw, rh);
       ctx.fillStyle = '#ffffff';
       for (const [cx, cy] of [
         [x, y],
-        [x + r.width, y],
-        [x, y + r.height],
-        [x + r.width, y + r.height],
+        [x + rw, y],
+        [x, y + rh],
+        [x + rw, y + rh],
       ]) {
         ctx.beginPath();
         ctx.rect(cx - s / 2, cy - s / 2, s, s);
@@ -550,7 +575,7 @@ function optionLabel(text: string): HTMLSpanElement {
   return span;
 }
 
-function buildColorOptions(): HTMLDivElement {
+function buildColorOptions(target?: Shape): HTMLDivElement {
   const swatches = document.createElement('div');
   swatches.className = 'swatches';
   PALETTE.forEach((c, i) => {
@@ -561,6 +586,10 @@ function buildColorOptions(): HTMLDivElement {
     s.style.background = c;
     s.dataset.tip = c;
     s.addEventListener('click', () => {
+      if (target) {
+        commitSelectedPatch({ color: c });
+        return;
+      }
       settings.color = c;
       persistSettings();
       requestRender();
@@ -570,7 +599,7 @@ function buildColorOptions(): HTMLDivElement {
   return swatches;
 }
 
-function buildWidthOptions(): HTMLDivElement {
+function buildWidthOptions(target?: Shape): HTMLDivElement {
   const widthsRow = document.createElement('div');
   widthsRow.className = 'widths';
   for (let i = 0; i < STROKE_WIDTH_COUNT; i += 1) {
@@ -584,6 +613,10 @@ function buildWidthOptions(): HTMLDivElement {
     b.appendChild(bar);
     b.dataset.tip = `线宽 ${i + 1}`;
     b.addEventListener('click', () => {
+      if (target) {
+        commitSelectedPatch({ strokeWidth: widths[i] });
+        return;
+      }
       if (!isShapeTool(tool)) return;
       settings.strokeWidthIdx[tool] = i;
       persistSettings();
@@ -601,6 +634,7 @@ function buildSizeRange(
   min = MIN_FONT_SIZE,
   max = MAX_FONT_SIZE,
   format: (value: number) => string = String,
+  onCommit?: (value: number) => void,
 ): HTMLDivElement {
   const wrap = document.createElement('div');
   wrap.className = 'opt-range';
@@ -620,11 +654,16 @@ function buildSizeRange(
     onChange(next);
     requestRender();
   });
+  if (onCommit) input.addEventListener('change', () => onCommit(Number(input.value)));
   wrap.append(input, out);
   return wrap;
 }
 
-function buildTextOptions(): HTMLDivElement {
+function fontIdOf(stack: string | undefined): FontId {
+  return FONT_CHOICES.find((face) => face.stack === stack)?.id ?? FONT_CHOICES[0].id;
+}
+
+function buildTextOptions(target?: Shape): HTMLDivElement {
   const wrap = document.createElement('div');
   wrap.className = 'opt-group';
   wrap.append(optionLabel('字体'));
@@ -637,10 +676,14 @@ function buildTextOptions(): HTMLDivElement {
     option.textContent = face.label;
     select.appendChild(option);
   }
-  select.value = settings.text.fontId;
+  select.value = target ? fontIdOf(target.fontFamily) : settings.text.fontId;
   select.addEventListener('change', () => {
     const face = FONT_CHOICES.find((item) => item.id === select.value);
     if (!face) return;
+    if (target) {
+      commitSelectedPatch({ fontFamily: face.stack });
+      return;
+    }
     settings.text.fontId = face.id;
     persistSettings();
     requestRender();
@@ -648,10 +691,22 @@ function buildTextOptions(): HTMLDivElement {
   wrap.appendChild(select);
   wrap.append(optionLabel('字号'));
   wrap.appendChild(
-    buildSizeRange('opt-font-size', settings.text.fontSize, (value) => {
-      settings.text.fontSize = value;
-      persistSettings();
-    }),
+    buildSizeRange(
+      'opt-font-size',
+      target ? (target.fontSize ?? DEFAULT_TEXT_SIZE) : settings.text.fontSize,
+      (value) => {
+        if (target) {
+          previewSelected({ fontSize: value });
+          return;
+        }
+        settings.text.fontSize = value;
+        persistSettings();
+      },
+      MIN_FONT_SIZE,
+      MAX_FONT_SIZE,
+      String,
+      target ? (value) => commitSelectedPatch({ fontSize: value }) : undefined,
+    ),
   );
 
   wrap.append(optionLabel('背景'));
@@ -664,11 +719,15 @@ function buildTextOptions(): HTMLDivElement {
     option.textContent = item.label;
     bg.appendChild(option);
   }
-  bg.value =
-    TEXT_BACKGROUNDS.find((item) => item.color === settings.text.backgroundColor)?.id ?? 'none';
+  const currentBg = target ? target.backgroundColor : settings.text.backgroundColor;
+  bg.value = TEXT_BACKGROUNDS.find((item) => item.color === currentBg)?.id ?? 'none';
   bg.addEventListener('change', () => {
     const choice = TEXT_BACKGROUNDS.find((item) => item.id === bg.value);
     if (!choice) return;
+    if (target) {
+      commitSelectedPatch({ backgroundColor: choice.color ?? undefined });
+      return;
+    }
     settings.text.backgroundColor = choice.color;
     persistSettings();
     requestRender();
@@ -679,36 +738,56 @@ function buildTextOptions(): HTMLDivElement {
   wrap.appendChild(
     buildSizeRange(
       'opt-text-radius',
-      settings.text.cornerRadius,
+      target ? (target.cornerRadius ?? DEFAULT_TEXT_RADIUS) : settings.text.cornerRadius,
       (value) => {
+        if (target) {
+          previewSelected({ cornerRadius: value });
+          return;
+        }
         settings.text.cornerRadius = value;
         persistSettings();
       },
       0,
       MAX_TEXT_RADIUS,
+      String,
+      target ? (value) => commitSelectedPatch({ cornerRadius: value }) : undefined,
     ),
   );
   return wrap;
 }
 
-function buildCounterOptions(): HTMLDivElement {
+function buildCounterOptions(target?: Shape): HTMLDivElement {
   const wrap = document.createElement('div');
   wrap.className = 'opt-group';
   wrap.append(optionLabel('尺寸'));
   wrap.appendChild(
-    buildSizeRange('opt-counter-size', settings.counter.fontSize, (value) => {
-      settings.counter.fontSize = value;
-      persistSettings();
-    }),
+    buildSizeRange(
+      'opt-counter-size',
+      target ? (target.fontSize ?? DEFAULT_COUNTER_SIZE) : settings.counter.fontSize,
+      (value) => {
+        if (target) {
+          previewSelected({ fontSize: value });
+          return;
+        }
+        settings.counter.fontSize = value;
+        persistSettings();
+      },
+      MIN_FONT_SIZE,
+      MAX_FONT_SIZE,
+      String,
+      target ? (value) => commitSelectedPatch({ fontSize: value }) : undefined,
+    ),
   );
-  const hint = document.createElement('span');
-  hint.className = 'opt-hint';
-  hint.textContent = '单击放置 · 拖动加箭头';
-  wrap.appendChild(hint);
+  if (!target) {
+    const hint = document.createElement('span');
+    hint.className = 'opt-hint';
+    hint.textContent = '单击放置 · 拖动加箭头';
+    wrap.appendChild(hint);
+  }
   return wrap;
 }
 
-function buildMagnifierOptions(): HTMLDivElement {
+function buildMagnifierOptions(target?: Shape): HTMLDivElement {
   const wrap = document.createElement('div');
   wrap.className = 'opt-group';
 
@@ -722,8 +801,12 @@ function buildMagnifierOptions(): HTMLDivElement {
     option.textContent = `${n}x`;
     zoom.appendChild(option);
   }
-  zoom.value = String(settings.magnifier.zoom);
+  zoom.value = String(target ? (target.zoom ?? DEFAULT_MAG_ZOOM) : settings.magnifier.zoom);
   zoom.addEventListener('change', () => {
+    if (target) {
+      commitSelectedPatch({ zoom: Number(zoom.value) });
+      return;
+    }
     settings.magnifier.zoom = Number(zoom.value);
     persistSettings();
     requestRender();
@@ -733,6 +816,7 @@ function buildMagnifierOptions(): HTMLDivElement {
   wrap.append(optionLabel('形状'));
   const lensRow = document.createElement('div');
   lensRow.className = 'lens-shapes';
+  const currentLens = target ? (target.lensShape ?? 'circle') : settings.magnifier.lensShape;
   const choices: Array<{ value: LensShape; icon: IconName; label: string }> = [
     { value: 'circle', icon: 'ellipse', label: '圆形' },
     { value: 'square', icon: 'rect', label: '方形' },
@@ -744,7 +828,12 @@ function buildMagnifierOptions(): HTMLDivElement {
     b.id = `opt-lens-${choice.value}`;
     b.dataset.tip = choice.label;
     b.innerHTML = iconSvg(choice.icon);
+    b.classList.toggle('active', choice.value === currentLens);
     b.addEventListener('click', () => {
+      if (target) {
+        commitSelectedPatch({ lensShape: choice.value });
+        return;
+      }
       settings.magnifier.lensShape = choice.value;
       persistSettings();
       requestRender();
@@ -757,13 +846,19 @@ function buildMagnifierOptions(): HTMLDivElement {
   wrap.appendChild(
     buildSizeRange(
       'opt-mag-stroke',
-      settings.magnifier.strokeWidth,
+      target ? (target.strokeWidth ?? DEFAULT_MAG_STROKE) : settings.magnifier.strokeWidth,
       (value) => {
+        if (target) {
+          previewSelected({ strokeWidth: value });
+          return;
+        }
         settings.magnifier.strokeWidth = value;
         persistSettings();
       },
       1,
       MAX_MAG_STROKE,
+      String,
+      target ? (value) => commitSelectedPatch({ strokeWidth: value }) : undefined,
     ),
   );
   return wrap;
@@ -776,22 +871,35 @@ const BLEND_LABELS: Record<SpotlightBlend, string> = {
   screen: '滤色',
 };
 
-function buildSpotlightOptions(): HTMLDivElement {
+function buildSpotlightOptions(target?: Shape): HTMLDivElement {
   const wrap = document.createElement('div');
   wrap.className = 'opt-group';
+  const current = target
+    ? {
+        dim: target.dim ?? DEFAULT_SPOTLIGHT_DIM,
+        strokeWidth: target.strokeWidth ?? 0,
+        feather: target.feather ?? 0,
+        blend: target.blend ?? 'normal',
+      }
+    : settings.spotlight;
 
   wrap.append(optionLabel('强度'));
   wrap.appendChild(
     buildSizeRange(
       'opt-spot-dim',
-      Math.round(settings.spotlight.dim * 100),
+      Math.round(current.dim * 100),
       (value) => {
+        if (target) {
+          previewSelected({ dim: value / 100 });
+          return;
+        }
         settings.spotlight.dim = value / 100;
         persistSettings();
       },
       Math.round(MIN_SPOTLIGHT_DIM * 100),
       Math.round(MAX_SPOTLIGHT_DIM * 100),
       (value) => `${value}%`,
+      target ? (value) => commitSelectedPatch({ dim: value / 100 }) : undefined,
     ),
   );
 
@@ -799,14 +907,19 @@ function buildSpotlightOptions(): HTMLDivElement {
   wrap.appendChild(
     buildSizeRange(
       'opt-spot-stroke',
-      settings.spotlight.strokeWidth,
+      current.strokeWidth,
       (value) => {
+        if (target) {
+          previewSelected({ strokeWidth: value });
+          return;
+        }
         settings.spotlight.strokeWidth = value;
         persistSettings();
       },
       0,
       MAX_SPOTLIGHT_STROKE,
       (value) => `${value}px`,
+      target ? (value) => commitSelectedPatch({ strokeWidth: value }) : undefined,
     ),
   );
 
@@ -814,14 +927,19 @@ function buildSpotlightOptions(): HTMLDivElement {
   wrap.appendChild(
     buildSizeRange(
       'opt-spot-feather',
-      settings.spotlight.feather,
+      current.feather,
       (value) => {
+        if (target) {
+          previewSelected({ feather: value });
+          return;
+        }
         settings.spotlight.feather = value;
         persistSettings();
       },
       0,
       MAX_SPOTLIGHT_FEATHER,
       (value) => `${value}px`,
+      target ? (value) => commitSelectedPatch({ feather: value }) : undefined,
     ),
   );
 
@@ -835,10 +953,14 @@ function buildSpotlightOptions(): HTMLDivElement {
     option.textContent = BLEND_LABELS[value];
     blend.appendChild(option);
   }
-  blend.value = settings.spotlight.blend;
+  blend.value = current.blend;
   blend.addEventListener('change', () => {
     const next = SPOTLIGHT_BLENDS.find((value) => value === blend.value);
     if (!next) return;
+    if (target) {
+      commitSelectedPatch({ blend: next });
+      return;
+    }
     settings.spotlight.blend = next;
     persistSettings();
     requestRender();
@@ -847,16 +969,24 @@ function buildSpotlightOptions(): HTMLDivElement {
   return wrap;
 }
 
-function buildEffectOptions(): HTMLDivElement {
-  const isBlur = tool === 'blur';
+function buildEffectOptions(target?: Shape): HTMLDivElement {
+  const isBlur = target ? target.kind === 'blur' : tool === 'blur';
   const wrap = document.createElement('div');
   wrap.className = 'opt-group';
   wrap.append(optionLabel('强度'));
   wrap.appendChild(
     buildSizeRange(
       'opt-effect-strength',
-      isBlur ? settings.effects.blur : settings.effects.pixelate,
+      target
+        ? (target.strength ?? MIN_EFFECT_STRENGTH)
+        : isBlur
+          ? settings.effects.blur
+          : settings.effects.pixelate,
       (value) => {
+        if (target) {
+          previewSelected({ strength: value });
+          return;
+        }
         if (isBlur) settings.effects.blur = value;
         else settings.effects.pixelate = value;
         persistSettings();
@@ -864,12 +994,15 @@ function buildEffectOptions(): HTMLDivElement {
       MIN_EFFECT_STRENGTH,
       MAX_EFFECT_STRENGTH,
       (value) => `${value}x`,
+      target ? (value) => commitSelectedPatch({ strength: value }) : undefined,
     ),
   );
-  const hint = document.createElement('span');
-  hint.className = 'opt-hint';
-  hint.textContent = isBlur ? '框选区域模糊 · 强度按工具记忆' : '框选区域打码 · 强度按工具记忆';
-  wrap.appendChild(hint);
+  if (!target) {
+    const hint = document.createElement('span');
+    hint.className = 'opt-hint';
+    hint.textContent = isBlur ? '框选区域模糊 · 强度按工具记忆' : '框选区域打码 · 强度按工具记忆';
+    wrap.appendChild(hint);
+  }
   return wrap;
 }
 
@@ -893,10 +1026,38 @@ function selectedShape(): Shape | null {
   return store.doc.shapes.find((s) => s.id === selectedId) ?? null;
 }
 
+/** 滑杆拖动中:只改预览,不进撤销栈 */
+function previewSelected(patch: Partial<Shape>): void {
+  const shape = selectedShape();
+  if (!shape) return;
+  propDraft = { ...shape, ...patch };
+  requestRender();
+}
+
+/** 属性条的每次落定都是一步可撤销的 updateShape */
+function commitSelectedPatch(patch: Partial<Shape>): void {
+  if (!selectedId) return;
+  propDraft = null;
+  commit({ type: 'updateShape', id: selectedId, patch });
+  updateUiState();
+  requestRender();
+}
+
+/** 选中对象没有槽位概念,按实际线宽找最近的按钮做激活态 */
+function nearestWidthSlot(width: number | undefined): number {
+  if (width === undefined) return -1;
+  let best = 0;
+  for (let i = 1; i < widths.length; i += 1) {
+    if (Math.abs(widths[i] - width) < Math.abs(widths[best] - width)) best = i;
+  }
+  return best;
+}
+
 function deleteSelected(): void {
   if (!store || !selectedId) return;
   commit({ type: 'removeShape', id: selectedId });
   selectedId = null;
+  propDraft = null;
   requestRender();
   if (tool === 'select') buildToolOptions();
 }
@@ -914,21 +1075,36 @@ function moveSelectedLayer(to: 'front' | 'back' | 'forward' | 'backward'): void 
 }
 
 function buildSelectionOptions(): HTMLDivElement {
-  const wrap = document.createElement('div');
-  wrap.className = 'opt-group';
+  const bar = document.createElement('div');
+  bar.className = 'sel-bar';
   const shape = selectedShape();
   if (!shape) {
     const hint = document.createElement('span');
     hint.className = 'opt-hint';
     hint.textContent = '点击对象选中 · Delete 删除 · Esc 取消';
-    wrap.appendChild(hint);
-    return wrap;
+    bar.appendChild(hint);
+    return bar;
   }
 
+  const row = document.createElement('div');
+  row.className = 'opt-group';
   const label = document.createElement('span');
   label.className = 'opt-label';
   label.textContent = KIND_LABELS[shape.kind] ?? '对象';
-  wrap.appendChild(label);
+  row.appendChild(label);
+
+  // 选中即改:属性条写回对象本身,工具默认值保持不动
+  if ((SHAPE_TOOLS as readonly string[]).includes(shape.kind)) {
+    row.append(buildColorOptions(shape), buildWidthOptions(shape));
+  } else if (shape.kind === 'counter') {
+    row.append(buildCounterOptions(shape), buildColorOptions(shape));
+  } else if (shape.kind === 'magnifier') {
+    row.append(buildMagnifierOptions(shape));
+  } else if (shape.kind === 'spotlight') {
+    row.append(buildSpotlightOptions(shape));
+  } else if (shape.kind !== 'text') {
+    row.append(buildEffectOptions(shape));
+  }
 
   const actions = document.createElement('div');
   actions.className = 'sel-actions';
@@ -946,7 +1122,6 @@ function buildSelectionOptions(): HTMLDivElement {
     button.addEventListener('click', () => moveSelectedLayer(to));
     actions.appendChild(button);
   }
-  wrap.appendChild(actions);
 
   const remove = document.createElement('button');
   remove.type = 'button';
@@ -956,8 +1131,20 @@ function buildSelectionOptions(): HTMLDivElement {
   remove.setAttribute('aria-label', '删除选中对象');
   remove.innerHTML = iconSvg('trash');
   remove.addEventListener('click', () => deleteSelected());
-  wrap.appendChild(remove);
-  return wrap;
+
+  if (shape.kind === 'text') {
+    // 文字样式控件多,单独一行;颜色与层级/删除放第二行,避免属性条超出窗口
+    row.append(buildTextOptions(shape));
+    bar.appendChild(row);
+    const styleRow = document.createElement('div');
+    styleRow.className = 'opt-group';
+    styleRow.append(buildColorOptions(shape), actions, remove);
+    bar.appendChild(styleRow);
+  } else {
+    row.append(actions, remove);
+    bar.appendChild(row);
+  }
+  return bar;
 }
 
 function buildToolOptions(): void {
@@ -979,16 +1166,23 @@ function updateUiState(): void {
   for (const b of el.toolbar.querySelectorAll<HTMLButtonElement>('[data-tool]')) {
     b.classList.toggle('active', b.dataset.tool === tool);
   }
-  const colorIndex = (PALETTE as readonly string[]).indexOf(settings.color);
+  // 选择工具下列表反映的是选中对象当前的样子,而不是工具默认值
+  const sel = tool === 'select' ? (propDraft ?? selectedShape()) : null;
+  const colorIndex = (PALETTE as readonly string[]).indexOf(sel?.color ?? settings.color);
   for (const b of el.toolOptions.querySelectorAll<HTMLButtonElement>('.swatch')) {
     b.classList.toggle('active', b.id === `sw-${colorIndex}`);
   }
-  const widthSlot = isShapeTool(tool) ? settings.strokeWidthIdx[tool] : -1;
+  const widthSlot = sel
+    ? nearestWidthSlot(sel.strokeWidth)
+    : isShapeTool(tool)
+      ? settings.strokeWidthIdx[tool]
+      : -1;
   for (const b of el.toolOptions.querySelectorAll<HTMLButtonElement>('.width-opt')) {
     b.classList.toggle('active', b.id === `wd-${widthSlot}`);
   }
+  const lens = sel ? (sel.lensShape ?? 'circle') : settings.magnifier.lensShape;
   for (const b of el.toolOptions.querySelectorAll<HTMLButtonElement>('.lens-opt')) {
-    b.classList.toggle('active', b.id === `opt-lens-${settings.magnifier.lensShape}`);
+    b.classList.toggle('active', b.id === `opt-lens-${lens}`);
   }
   const undoB = $<HTMLButtonElement>('#tb-undo');
   const redoB = $<HTMLButtonElement>('#tb-redo');
@@ -1552,6 +1746,7 @@ el.canvas.addEventListener('pointerdown', (e) => {
     const origin = hit ? store.doc.shapes.find((s) => s.id === hit) : undefined;
     moving = hit && origin ? { id: hit, start: pos, origin } : null;
     moveDraft = null;
+    propDraft = null;
     buildToolOptions();
   } else if (tool === 'crop') {
     cropDraft = { x: pos.x, y: pos.y, width: 0, height: 0 };
@@ -1757,6 +1952,7 @@ function pruneSelection(): void {
   if (selectedId && !store?.doc.shapes.some((s) => s.id === selectedId)) {
     selectedId = null;
     moveDraft = null;
+    propDraft = null;
     moving = null;
     if (tool === 'select') buildToolOptions();
   }
@@ -1839,6 +2035,7 @@ function setTool(next: Tool): void {
   selectedId = null;
   moveDraft = null;
   moving = null;
+  propDraft = null;
   bgOpen = false;
   bgDraft = null;
   el.bgPanel.hidden = true;
@@ -1926,6 +2123,7 @@ document.addEventListener('keydown', (e) => {
     }
     if (selectedId) {
       selectedId = null;
+      propDraft = null;
       if (tool === 'select') buildToolOptions();
       requestRender();
       return;

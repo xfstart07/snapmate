@@ -207,6 +207,14 @@ test('选择工具:选中/拖动/层级/删除/文字再编辑', async ({ app })
   await expect(editor.locator('.sel-act', { hasText: '置顶' })).toBeVisible();
   await expect(editor.locator('#toolOptions')).toContainText('矩形');
 
+  // 选中即改:换色/线宽写回对象,新形状的工具默认值不变
+  await editor.click('#sw-4');
+  await expect(editor.locator('#sw-4')).toHaveClass(/active/);
+  expect((await editorDoc(editor)).shapes[0].color).toBe('#64d2ff');
+  await editor.click('#wd-2');
+  await expect(editor.locator('#wd-2')).toHaveClass(/active/);
+  expect((await editorDoc(editor)).shapes[0].strokeWidth).toBe(8);
+
   // 拖动:位移在松手时作为一次可撤销的 updateShape 落进文档
   const before = (await editorDoc(editor)).shapes[0].points![0];
   await canvasDrag(editor, 0.25, 0.25, 0.35, 0.35);
@@ -242,6 +250,18 @@ test('选择工具:选中/拖动/层级/删除/文字再编辑', async ({ app })
   await editor.keyboard.type('edited');
   await editor.keyboard.press('Enter');
   expect((await editorDoc(editor)).shapes.find((s) => s.kind === 'text')?.text).toBe('edited');
+
+  // 改字号:滑杆一次拖拽只提交一步 updateShape
+  await editor.locator('#opt-font-size').evaluate((input: HTMLInputElement) => {
+    input.value = '48';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect
+    .poll(async () => (await editorDoc(editor)).shapes.find((s) => s.kind === 'text')?.fontSize)
+    .toBe(48);
+  await editor.click('#tb-undo');
+  expect((await editorDoc(editor)).shapes.find((s) => s.kind === 'text')?.fontSize).not.toBe(48);
 });
 
 test('导出:保存落盘 + 复制进剪贴板', async ({ app }) => {

@@ -14,10 +14,10 @@ import {
 } from '../e2e/harness';
 
 /**
- * 视觉审计截图:七个界面各留一张,产物在 docs/visual-audit/<日期>/(本地忽略)。
+ * 视觉审计截图:九个界面各留一张,产物在 docs/visual-audit/<日期>/(本地忽略)。
  * 与常规 e2e 分开跑:`pnpm --filter snapmate-desktop visual:audit`,避免每次全量。
  */
-test('视觉审计:七个界面', async ({ app }) => {
+test('视觉审计:九个界面', async ({ app }) => {
   const out = join(__dirname, '../../../docs/visual-audit', new Date().toISOString().slice(0, 10));
   await mkdir(out, { recursive: true });
   const shot = (page: Page, name: string) => page.screenshot({ path: join(out, `${name}.png`) });
@@ -31,6 +31,20 @@ test('视觉审计:七个界面', async ({ app }) => {
   await editor.click('#tb-rect');
   await canvasDrag(editor, 0.2, 0.25, 0.55, 0.55);
   await shot(editor, 'editor');
+
+  // 选择工具属性条:选中对象后的层级 + 颜色/线宽
+  await editor.keyboard.press('v');
+  await canvasDrag(editor, 0.38, 0.4, 0.38, 0.4);
+  await shot(editor, 'editor-selection');
+
+  // 文字属性条:字体/字号/背景/圆角 + 颜色
+  await editor.click('#tb-text');
+  await canvasDrag(editor, 0.22, 0.72, 0.22, 0.72);
+  await editor.keyboard.type('SnapMate');
+  await editor.keyboard.press('Enter');
+  await editor.keyboard.press('v');
+  await canvasDrag(editor, 0.24, 0.74, 0.24, 0.74);
+  await shot(editor, 'editor-text-selection');
 
   await editor.click('#tb-bg');
   await editor.click('#bg-tab-wallpaper');

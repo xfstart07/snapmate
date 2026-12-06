@@ -8,7 +8,7 @@
 pnpm --filter snapmate-desktop visual:audit
 ```
 
-产物:`docs/visual-audit/<YYYY-MM-DD>/` 下的 7 张 PNG(capture center / editor / background / OCR / HUD / history / Pin)。
+产物:`docs/visual-audit/<YYYY-MM-DD>/` 下的 9 张 PNG(capture center / editor / editor-selection / editor-text-selection / background / OCR / HUD / history / Pin)。
 需要屏幕已解锁并授予 SnapMate 屏幕录制权限,否则用例会显式跳过。
 
 ## 记录模板
@@ -22,6 +22,8 @@ pnpm --filter snapmate-desktop visual:audit
 |---|---|---|---|---|
 | capture center | CleanShot 宣传图 | `2026-12-06/capture-center.png` | 模式少、无尺寸/比例 | — |
 | editor | … | `editor.png` | … | — |
+| editor-selection | … | `editor-selection.png` | … | — |
+| editor-text-selection | … | `editor-text-selection.png` | … | — |
 | background | … | `background.png` | … | — |
 | HUD | … | `hud.png` | … | — |
 | history | … | `history.png` | … | — |
@@ -43,7 +45,7 @@ pnpm --filter snapmate-desktop visual:audit
 ## 当前差距(基线)
 
 - capture center:五种模式,缺定时/OCR,无尺寸输入、比例锁定与 retake
-- 编辑器:工具条/属性条已成形,缺选择/层级、缩放与 Drag Me,视觉未按 M-90 重做
+- 编辑器:选择工具(选中/拖动/层级/删除/文字再编辑/选中即改属性)已落地;缺缩放与 Drag Me,工具条分组与动效待 M-90 收尾
 - 背景:功能齐,网格与样张对照未做
 - HUD / 历史 / Pin / OCR:功能可用,视觉仍是 M-92 ~ M-94 重做前状态
 
@@ -54,7 +56,9 @@ pnpm --filter snapmate-desktop visual:audit
 | 界面 | 当前 | 差距 | 修复后 |
 |---|---|---|---|
 | capture center | `capture-center.png` | 5 模式;无定时/OCR、尺寸输入、比例锁定、retake | — |
-| editor | `editor.png` | 无选择/层级、缩放、Drag Me;工具条待 M-90 重做 | — |
+| editor | `editor.png` | 无缩放、Drag Me;工具条分组待 M-90 收尾 | — |
+| editor-selection | `editor-selection.png` | 选择/层级/颜色线宽属性条已成形 | — |
+| editor-text-selection | `editor-text-selection.png` | 字体/字号/背景/圆角 + 颜色两行属性条 | — |
 | background | `background.png` | 网格与样张对照未做;参数齐全 | — |
 | OCR | `ocr.png` | 面板待 M-94 重做 | — |
 | HUD | `hud.png` | 待 M-92 完成卡重做 | — |
