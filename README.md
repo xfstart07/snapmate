@@ -54,7 +54,7 @@ SnapMate 复刻 CleanShot X 的核心体验:一键截屏 → 即时标注 → �
 
 ## 下载和安装(macOS Apple Silicon)
 
-从 [GitHub Releases](../../releases/latest) 下载 `SnapMate-0.2.5-arm64.dmg`,打开后把 SnapMate 拖进「应用程序」即可。
+从 [GitHub Releases](../../releases/latest) 下载 `SnapMate-0.2.6-arm64.dmg`,打开后把 SnapMate 拖进「应用程序」即可。
 
 最新版是 **ad-hoc 签名,未经 Apple 公证**。首次打开可能提示「无法打开,因为苹果无法检查它是否包含恶意软件」:
 
