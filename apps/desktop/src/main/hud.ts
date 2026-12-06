@@ -33,7 +33,13 @@ export interface HudDeps {
   surface: HudSurface;
   shield?: Shield;
   /** 缩略图:png 是 2x 编码的 data URL,width/height 是它在窗口里的 CSS 尺寸 */
-  thumbnail(path: string, displayId: number): { png: string; width: number; height: number };
+  thumbnail(path: string, displayId: number): {
+    png: string;
+    width: number;
+    height: number;
+    imageWidth: number;
+    imageHeight: number;
+  };
   /** 截图所在显示器的可用区域(不含菜单栏/Dock);hud.ts 不碰 electron 的 screen */
   workArea(displayId: number): Rect;
   actions: {
@@ -69,7 +75,7 @@ const THUMB_INSET = WINDOW_SIDE_INSET + PANEL_PADDING_SIDE;
 export const HUD_THUMB_MAX = { width: 296, height: 186 } as const;
 const MIN_PANEL_INNER_WIDTH = HUD_THUMB_MAX.width;
 const PANEL_PADDING = PANEL_PADDING_SIDE * 2;
-export const TOOLBAR_HEIGHT = 34;
+export const TOOLBAR_HEIGHT = 42;
 export const PANEL_GAP = 10;
 /** 与 style.css 的 .hud.out transition-duration 一致;等动画走完再 hide */
 export const HUD_EXIT_MS = 150;
@@ -187,14 +193,24 @@ export class HudManager {
    * 这里不能强制 uncover —— 选区进行中它会把选区的挡板一起拆掉(焦点被抢)。
    * force:编辑器"完成"回到速览卡时用——即使用户设置了截图后直接进编辑器,也要回到 hub。
    */
-  async show(path: string, displayId: number, opts?: { force?: boolean }): Promise<void> {
+  async show(
+    path: string,
+    displayId: number,
+    opts?: { force?: boolean; copied?: boolean },
+  ): Promise<void> {
     if (this.state.kind !== 'hidden' || this.hidePromise) {
       await this.hide();
     }
     if (!opts?.force && this.settings.get().afterCapture !== 'hud') return;
     const seq = ++this.showSeq;
 
-    let thumb: { png: string; width: number; height: number };
+    let thumb: {
+      png: string;
+      width: number;
+      height: number;
+      imageWidth: number;
+      imageHeight: number;
+    };
     try {
       thumb = this.thumbnail(path, displayId);
     } catch (err) {
@@ -215,7 +231,15 @@ export class HudManager {
       width,
       height,
     };
-    const payload: HudPayload = { path, png: thumb.png, width: thumb.width, height: thumb.height };
+    const payload: HudPayload = {
+      path,
+      png: thumb.png,
+      width: thumb.width,
+      height: thumb.height,
+      imageWidth: thumb.imageWidth,
+      imageHeight: thumb.imageHeight,
+      copied: opts?.copied ?? true,
+    };
 
     try {
       await this.surface.show(payload, bounds);

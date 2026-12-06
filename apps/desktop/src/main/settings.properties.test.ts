@@ -9,11 +9,10 @@ import { DEFAULT_SETTINGS, sanitizeSettings } from './settings';
  * 3. 未知键一律不进入结果。
  */
 
-const valid = (s: { afterCapture: string; historyDays: number; captureTimer: number }): boolean =>
+const valid = (s: { afterCapture: string; historyDays: number }): boolean =>
   (s.afterCapture === 'hud' || s.afterCapture === 'editor') &&
   Number.isInteger(s.historyDays) &&
-  s.historyDays >= 0 &&
-  [0, 3, 5, 10].includes(s.captureTimer);
+  s.historyDays >= 0;
 
 describe('sanitizeSettings', () => {
   it('任意 JSON 输入 → 永远合法且幂等', () => {
@@ -31,16 +30,13 @@ describe('sanitizeSettings', () => {
       fc.property(
         fc.option(fc.constantFrom('hud', 'editor'), { nil: undefined }),
         fc.option(fc.integer({ min: 0, max: 3650 }), { nil: undefined }),
-        fc.option(fc.constantFrom(0, 3, 5, 10), { nil: undefined }),
-        (afterCapture, historyDays, captureTimer) => {
+        (afterCapture, historyDays) => {
           const raw: Record<string, unknown> = {};
           if (afterCapture !== undefined) raw['afterCapture'] = afterCapture;
           if (historyDays !== undefined) raw['historyDays'] = historyDays;
-          if (captureTimer !== undefined) raw['captureTimer'] = captureTimer;
           expect(sanitizeSettings(raw)).toEqual({
             afterCapture: afterCapture ?? DEFAULT_SETTINGS.afterCapture,
             historyDays: historyDays ?? DEFAULT_SETTINGS.historyDays,
-            captureTimer: captureTimer ?? DEFAULT_SETTINGS.captureTimer,
           });
         },
       ),
@@ -51,7 +47,7 @@ describe('sanitizeSettings', () => {
     fc.assert(
       fc.property(fc.dictionary(fc.string({ minLength: 1 }), fc.jsonValue()), (extra) => {
         const cleaned = sanitizeSettings(extra) as unknown as Record<string, unknown>;
-        expect(Object.keys(cleaned).sort()).toEqual(['afterCapture', 'captureTimer', 'historyDays']);
+        expect(Object.keys(cleaned).sort()).toEqual(['afterCapture', 'historyDays']);
       }),
     );
   });

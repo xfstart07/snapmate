@@ -9,10 +9,6 @@ export const APP_NAME = 'SnapMate';
 export const CAPTURE_MODES = ['region', 'window', 'scroll', 'fullscreen', 'recording', 'ocr'] as const;
 export type CaptureMode = (typeof CAPTURE_MODES)[number];
 
-/** 自拍延迟(秒);0 = 立即拍摄 */
-export const CAPTURE_TIMERS = [0, 3, 5, 10] as const;
-export type CaptureTimer = (typeof CAPTURE_TIMERS)[number];
-
 /** 截图来源 = 历史文件名前缀,文件即真相 */
 export type CaptureSource =
   | 'region'
@@ -41,8 +37,6 @@ export interface Settings {
   afterCapture: 'hud' | 'editor';
   /** 历史保留天数;0 = 永久 */
   historyDays: number;
-  /** 自拍延迟:点下截图后倒计时几秒才真正拍 */
-  captureTimer: CaptureTimer;
 }
 
 /** main 暴露给 renderer 的桥(由 preload 通过 contextBridge 挂到 window.snapmate) */
@@ -218,6 +212,11 @@ export interface HudPayload {
   /** 缩略图在窗口里的 CSS 尺寸(与 main 算窗口大小时用的是同一组数) */
   width: number;
   height: number;
+  /** 原图物理像素尺寸,卡片右上角显示 */
+  imageWidth: number;
+  imageHeight: number;
+  /** 截图已写入剪贴板(自动复制失败时不显示“已复制”角标) */
+  copied: boolean;
 }
 
 export type HudViewState =

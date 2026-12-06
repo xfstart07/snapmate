@@ -22,12 +22,22 @@ const image = document.createElement('img');
 image.alt = '';
 thumb.append(image);
 
+// 完成卡的两枚角标:左“已复制”,右原图尺寸;悬停时被编辑遮罩盖住
+const statusChip = document.createElement('div');
+statusChip.className = 'thumb-status';
+statusChip.innerHTML = `${iconSvg('check')}<span>已复制</span>`;
+const sizeChip = document.createElement('div');
+sizeChip.className = 'thumb-size';
+
 const editVeil = document.createElement('div');
 editVeil.className = 'veil veil-edit';
 const editPill = document.createElement('span');
 editPill.className = 'pill';
 editPill.innerHTML = `${iconSvg('pencil')}<span>编辑</span>`;
-editVeil.append(editPill);
+const dragHint = document.createElement('span');
+dragHint.className = 'veil-drag-hint';
+dragHint.textContent = '或拖到其他应用';
+editVeil.append(editPill, dragHint);
 
 const busyVeil = document.createElement('div');
 busyVeil.className = 'veil veil-busy';
@@ -45,7 +55,7 @@ const feedbackText = document.createElement('span');
 feedbackText.className = 'feedback-text';
 feedbackVeil.append(feedbackBadge, feedbackText);
 
-thumb.append(editVeil, busyVeil, feedbackVeil);
+thumb.append(statusChip, sizeChip, editVeil, busyVeil, feedbackVeil);
 
 const bar = document.createElement('div');
 bar.className = 'bar';
@@ -59,6 +69,10 @@ const button = (
 ): HTMLButtonElement => {
   const el = iconButton(name, { label, tip, className: className || undefined });
   if (action) el.dataset.action = action;
+  const text = document.createElement('span');
+  text.className = 'lbl';
+  text.textContent = label;
+  el.append(text);
   const spin = document.createElement('span');
   spin.className = 'spin';
   el.append(spin);
@@ -73,11 +87,9 @@ const sep = (): HTMLSpanElement => {
 
 const copyButton = button('copy', 'copy', '复制', '复制 ⌘C', 'primary');
 const saveButton = button('save', 'save', '保存', '保存 ⌘S');
-const pinButton = button('pin', 'pin', '贴到屏幕', '贴到屏幕');
-const editButton = button('pencil', 'edit', '编辑', '编辑');
-const ocrButton = button('ocr', 'ocr', '提取文字', '提取文字');
-// 拖出由挡板的原生拖拽会话完成,按钮只是提示可以拖缩略图
-const dragHint = button('drag', null, '拖到其他应用', '拖到其他应用');
+const pinButton = button('pin', 'pin', '贴图', '贴到屏幕');
+const editButton = button('pencil', 'edit', '标注', '打开编辑器标注');
+const ocrButton = button('ocr', 'ocr', '取字', '提取文字');
 const settingsButton = button('gear', 'settings', '设置', '设置…', 'quiet');
 const closeButton = button('close', 'dismiss', '关闭', '关闭 Esc', 'quiet');
 
@@ -89,7 +101,6 @@ bar.append(
   editButton,
   ocrButton,
   sep(),
-  dragHint,
   Object.assign(document.createElement('span'), { className: 'grow' }),
   settingsButton,
   closeButton,
@@ -207,6 +218,8 @@ bridge.onShow((payload) => {
   image.src = payload.png;
   thumb.style.width = `${payload.width}px`;
   thumb.style.height = `${payload.height}px`;
+  sizeChip.textContent = `${payload.imageWidth} × ${payload.imageHeight}`;
+  statusChip.hidden = !payload.copied;
   totalMs = null;
   root.dataset['state'] = 'shown';
   progressFill.style.transform = 'scaleX(1)';

@@ -19,7 +19,7 @@ import {
   type ShapeKind,
   type SpotlightBlend,
 } from '@snapmate/annotator';
-import type { CaptureMode, CaptureTimer, HistoryEntry, Settings, SnapmateBridge } from '@snapmate/shared';
+import type { CaptureMode, HistoryEntry, Settings, SnapmateBridge } from '@snapmate/shared';
 import { SOURCE_LABEL } from '@snapmate/shared';
 import { iconSvg, type IconName } from '../shared/icons';
 import {
@@ -130,13 +130,6 @@ const CAPTURE_MODE_ITEMS: Array<{
   { mode: 'scroll', label: '滚动', icon: 'scrollCapture', key: '⇧⌘S' },
   { mode: 'recording', label: '录制', icon: 'record', key: '⇧⌘5' },
   { mode: 'ocr', label: '取字', icon: 'ocr', key: '' },
-];
-
-const TIMER_OPTIONS: ReadonlyArray<{ value: CaptureTimer; label: string }> = [
-  { value: 0, label: '关' },
-  { value: 3, label: '3 秒' },
-  { value: 5, label: '5 秒' },
-  { value: 10, label: '10 秒' },
 ];
 
 const DEST_OPTIONS: ReadonlyArray<{ value: Settings['afterCapture']; label: string }> = [
@@ -406,11 +399,9 @@ function segment<T>(
   return { render };
 }
 
-let renderTimer: (value: CaptureTimer) => void = () => {};
 let renderDest: (value: Settings['afterCapture']) => void = () => {};
 
 function renderCaptureSettings(settings: Settings): void {
-  renderTimer(settings.captureTimer);
   renderDest(settings.afterCapture);
 }
 
@@ -424,11 +415,6 @@ async function updateCaptureSetting(patch: Partial<Settings>): Promise<void> {
 }
 
 function buildCaptureOptions(): void {
-  renderTimer = segment<CaptureTimer>(
-    $<HTMLDivElement>('#timerOptions'),
-    TIMER_OPTIONS,
-    (captureTimer) => void updateCaptureSetting({ captureTimer }),
-  ).render;
   renderDest = segment<Settings['afterCapture']>(
     $<HTMLDivElement>('#destOptions'),
     DEST_OPTIONS,

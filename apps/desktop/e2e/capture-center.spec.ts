@@ -12,44 +12,33 @@ import {
 
 /**
  * M-89 命令中心:入口、截图选项、最近截图与「取字」。
- * 定时用例真实等 3 秒倒计时,验证倒计时窗 → 选区 → 取消回命令中心的完整链路。
  */
 
-test('命令中心:六种入口与截图选项写回主进程设置', async ({ app }) => {
+test('命令中心:六种入口与截图去向写回主进程设置', async ({ app }) => {
   const win = await editorPage(app);
 
   await expect(win.locator('.mode')).toHaveCount(6);
   await expect(win.locator('.mode[data-mode="ocr"] .mode-label')).toHaveText('取字');
   await expect(win.locator('#recentGrid .recent-empty')).toContainText('还没有截图');
 
-  await win.click('#timerOptions button:has-text("3 秒")');
-  await expect.poll(() => hook(app, 'getSettings')).toMatchObject({ captureTimer: 3 });
-
   await win.click('#destOptions button:has-text("编辑器")');
   await expect.poll(() => hook(app, 'getSettings')).toMatchObject({ afterCapture: 'editor' });
 
   // 状态只来自 main:外部改设置,分段控件跟着走
-  await hook(app, 'setSettings', { captureTimer: 5 });
-  await expect(win.locator('#timerOptions button[aria-checked="true"]')).toHaveText('5 秒');
+  await hook(app, 'setSettings', { afterCapture: 'hud' });
+  await expect(win.locator('#destOptions button[aria-checked="true"]')).toHaveText('速览');
 });
 
-test('定时截图:倒计时出现后再进选区,取消后回到命令中心', async ({ app }) => {
+test('区域截图:取消后命令中心回来,不会留下没有窗口的应用', async ({ app }) => {
   await skipWithoutScreenAccess(app);
   const win = await editorPage(app);
-  await hook(app, 'setSettings', { captureTimer: 3 });
 
   await win.click('.mode[data-mode="region"]');
-  const countdown = await pageWithUrl(app, '/renderer/countdown/');
-  await expect(countdown.locator('#num')).toHaveText('3');
-
   const overlay = await pageWithUrl(app, '/renderer/overlay/', 15000);
   await overlay.waitForSelector('#bg');
-  // 倒计时窗必须在选区出现前撤掉,否则会被拍进画面
-  expect(await app.windows()).not.toContain(countdown);
   // Escape → cancel → overlay 同步销毁;按键通道断开属预期(同 region.spec)
   await overlay.keyboard.press('Escape').catch(() => {});
 
-  // 取消后命令中心回来,不能留下"应用没有窗口"的状态
   await expect
     .poll(() =>
       app.evaluate(({ BrowserWindow }) => {

@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { CAPTURE_TIMERS, type Settings } from '@snapmate/shared';
+import type { Settings } from '@snapmate/shared';
 
 /**
  * 设置字段校验表:新增一个设置项 = 这里加一行 + packages/shared 的 Settings 加字段。
@@ -10,7 +10,6 @@ import { CAPTURE_TIMERS, type Settings } from '@snapmate/shared';
  * |---------------|-------------------------------|-------------------------------|
  * | afterCapture  | 'hud' / 'editor'              | 回落 DEFAULT_SETTINGS.afterCapture |
  * | historyDays   | 整数且 ≥ 0(0 = 永久)          | 回落 DEFAULT_SETTINGS.historyDays |
- * | captureTimer  | 0 / 3 / 5 / 10                | 回落 DEFAULT_SETTINGS.captureTimer |
  * | 未知键         | —                             | 直接丢弃                      |
  */
 const FIELDS: { [K in keyof Settings]: { parse(raw: unknown): Settings[K] | undefined } } = {
@@ -24,18 +23,9 @@ const FIELDS: { [K in keyof Settings]: { parse(raw: unknown): Settings[K] | unde
       return typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 ? raw : undefined;
     },
   },
-  captureTimer: {
-    parse(raw) {
-      return CAPTURE_TIMERS.find((seconds) => seconds === raw);
-    },
-  },
 };
 
-export const DEFAULT_SETTINGS: Settings = {
-  afterCapture: 'hud',
-  historyDays: 30,
-  captureTimer: 0,
-};
+export const DEFAULT_SETTINGS: Settings = { afterCapture: 'hud', historyDays: 30 };
 
 function isRecord(raw: unknown): raw is Record<string, unknown> {
   return typeof raw === 'object' && raw !== null && !Array.isArray(raw);

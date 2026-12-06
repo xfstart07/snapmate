@@ -21,7 +21,6 @@ import {
   type ScrollAction,
 } from '@snapmate/shared';
 import { captureDir, captureDisplaysTo, captureTo } from './capture';
-import { CountdownWindow } from './countdownWindow';
 import { copyFileToClipboard, saveFileAs, writeClipboardPng } from './export';
 import { HistoryStore } from './history';
 import { HUD_THUMB_MAX, HudManager } from './hud';
@@ -69,7 +68,6 @@ const shield =
 const overlayManager = new OverlayManager(shield);
 const windowCapture = new WindowCaptureManager();
 const recorder = new RecorderService();
-const countdown = new CountdownWindow();
 const isTest = process.env['SNAPMATE_TEST'] === '1';
 if (isTest) {
   // e2e 用一次性的数据目录:不碰用户真实的历史/录屏,删除也不进废纸篓,每次都从干净状态开始
@@ -114,7 +112,7 @@ const pins = new PinManager({
 function hudThumbnail(
   path: string,
   displayId: number,
-): { png: string; width: number; height: number } {
+): { png: string; width: number; height: number; imageWidth: number; imageHeight: number } {
   const image = nativeImage.createFromPath(path);
   if (image.isEmpty()) throw new Error('无法读取截图');
   const pixel = image.getSize();
@@ -135,7 +133,7 @@ function hudThumbnail(
     outScale < 1
       ? image.resize({ width: Math.max(1, Math.round(pixel.width * outScale)), quality: 'good' })
       : image;
-  return { png: encoded.toDataURL(), width, height };
+  return { png: encoded.toDataURL(), width, height, imageWidth: pixel.width, imageHeight: pixel.height };
 }
 
 /** 显示器可用区域(不含菜单栏/Dock);找不到指定 id 就退回主屏 */
@@ -420,8 +418,10 @@ async function finishEditor(png: Uint8Array): Promise<void> {
   const fromHud = editorFromHud;
   editorFromHud = false;
   let stagedPath: string | null = null;
+  let copied = false;
   try {
     await writeClipboardPng(png);
+    copied = true;
     if (fromHud) {
       stagedPath = join(await captureDir(), `finished-${Date.now()}.png`);
       await writeFile(stagedPath, png);
@@ -430,7 +430,7 @@ async function finishEditor(png: Uint8Array): Promise<void> {
     console.error('[snapmate] 完成导出失败:', err instanceof Error ? err.message : String(err));
   }
   win?.close();
-  if (fromHud && stagedPath) await hud.show(stagedPath, display.id, { force: true });
+  if (fromHud && stagedPath) await hud.show(stagedPath, display.id, { force: true, copied });
 }
 
 /**
@@ -476,18 +476,13 @@ function showEditorAfterCancel(): void {
   if (win && !win.isDestroyed()) win.show();
 }
 
-/** 自拍延迟:倒计时跟着光标所在显示器走 */
-async function waitForCaptureTimer(): Promise<void> {
-  const seconds = settings.get().captureTimer;
-  if (seconds <= 0) return;
-  await countdown.run(seconds, screen.getDisplayNearestPoint(screen.getCursorScreenPoint()));
-}
-
 /** 截图后的唯一去向:自动复制到剪贴板,再按设置进速览 HUD 或编辑器 */async function deliver(path: string, displayId: number): Promise<void> {
   // 截图完成即复制,用户可以直接 ⌘V,不必先点 HUD 的复制按钮。
   // 剪贴板失败不影响后续交付,用户仍可在 HUD/编辑器里手动复制。
+  let copied = false;
   try {
     await copyFileToClipboard(path);
+    copied = true;
   } catch (err) {
     console.error('[snapmate] 自动复制到剪贴板失败:', err);
   }
@@ -500,7 +495,7 @@ async function waitForCaptureTimer(): Promise<void> {
   try {
     // 历史页开着时也要看到新截图;HUD 不经过编辑器,别让它停在旧列表上
     notifyHistory(path);
-    await hud.show(path, displayId);
+    await hud.show(path, displayId, { copied });
   } finally {
     restoreFocusAfterHud();
   }
@@ -557,7 +552,7 @@ function openRecording(path: string): void {
 /** 录屏:overlay 选区 → 原生助手开录 → 顶部控制条 */
 async function runRegionRecording(): Promise<void> {
   // 滚动截图待命/运行中也是模态流程,别用选区把它的挡板抢走
-  if (scrollCapture.active || countdown.active) return;
+  if (scrollCapture.active) return;
   const granted = isTest ? screenAccessProbe() : await requestScreenAccess();
   if (!granted) {
     console.error('[snapmate] 无屏幕录制权限,取消录屏');
@@ -566,7 +561,6 @@ async function runRegionRecording(): Promise<void> {
   }
   try {
     await hideEditorForCapture();
-    await waitForCaptureTimer();
     const outcome = await overlayManager.start();
     if (outcome.kind === 'cancel') {
       showEditorAfterCancel();
@@ -604,7 +598,7 @@ function pinLastCapture(): void {
 function captureFullscreenToEditor(): void {
   void (async () => {
     // 选区/滚动截图进行中不再开第二条截图流程(否则 HUD 会接管挡板,选区裸奔)
-    if (overlayManager.active || scrollCapture.active || countdown.active) return;
+    if (overlayManager.active || scrollCapture.active) return;
     void hud.hide();
     rememberCaptureFocus();
     if (!(await requestScreenAccess())) {
@@ -613,7 +607,6 @@ function captureFullscreenToEditor(): void {
       return;
     }
     await hideEditorForCapture();
-    await waitForCaptureTimer();
     try {
       const dir = await captureDir();
       const tmp = await captureTo(join(dir, `shot-${Date.now()}.png`));
@@ -631,7 +624,7 @@ function captureFullscreenToEditor(): void {
  */
 async function runRegionCapture(options: { ocr?: boolean } = {}): Promise<void> {
   // 任何一条截图流程进行中都不再开第二条:滚动截图的控制条还占着挡板
-  if (overlayManager.active || windowCapture.active || scrollCapture.active || countdown.active) {
+  if (overlayManager.active || windowCapture.active || scrollCapture.active) {
     return;
   }
   // 旧 HUD 立即让位;它的挡板归属('hud')不会拆掉接下来选区盖上的挡板
@@ -646,7 +639,6 @@ async function runRegionCapture(options: { ocr?: boolean } = {}): Promise<void> 
   }
   try {
     await hideEditorForCapture();
-    await waitForCaptureTimer();
     const outcome = await overlayManager.start();
     if (outcome.kind === 'cancel') {
       showEditorAfterCancel();
@@ -670,7 +662,7 @@ async function runRegionCapture(options: { ocr?: boolean } = {}): Promise<void> 
 
 /** 窗口截图:picker 选窗口 → 整屏裁剪 → 编辑器 */
 async function runWindowCapture(): Promise<void> {
-  if (overlayManager.active || scrollCapture.active || countdown.active) return;
+  if (overlayManager.active || scrollCapture.active) return;
   void hud.hide();
   rememberCaptureFocus();
   const granted = isTest ? screenAccessProbe() : await requestScreenAccess();
@@ -681,7 +673,6 @@ async function runWindowCapture(): Promise<void> {
   }
   try {
     await hideEditorForCapture();
-    await waitForCaptureTimer();
     const shot = await windowCapture.start();
     if (!shot) {
       showEditorAfterCancel(); // 取消或无窗口

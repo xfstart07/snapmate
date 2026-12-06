@@ -95,14 +95,20 @@ function setup(options: { autoHideMs?: number; feedbackMs?: number } = {}) {
   const logs: string[] = [];
   const shortcuts = { bind: vi.fn(), unbind: vi.fn() };
   const settings: { value: Settings } = {
-    value: { afterCapture: 'hud', historyDays: 30, captureTimer: 0 },
+    value: { afterCapture: 'hud', historyDays: 30 },
   };
   const hud = new HudManager({
     settings: { get: () => ({ ...settings.value }) },
     surface,
     shield: shield as unknown as Shield,
     shortcuts,
-    thumbnail: () => ({ png: 'data:image/png;base64,x', width: 200, height: 120 }),
+    thumbnail: () => ({
+      png: 'data:image/png;base64,x',
+      width: 200,
+      height: 120,
+      imageWidth: 400,
+      imageHeight: 240,
+    }),
     workArea: () => ({ x: 0, y: 0, width: 1440, height: 900 }),
     actions,
     log: (message) => logs.push(message),
@@ -139,17 +145,20 @@ describe('HudManager 展示', () => {
       png: 'data:image/png;base64,x',
       width: 200,
       height: 120,
+      imageWidth: 400,
+      imageHeight: 240,
+      copied: true,
     });
-    // 344 = max(200,296) + 24 padding + 24 inset;212 = 120 + 10 + 34 + 24 + 24
-    expect(surface.shows[0].bounds).toEqual({ x: 1088, y: 680, width: 344, height: 212 });
+    // 344 = max(200,296) + 24 padding + 24 inset;220 = 120 + 10 + 42 + 24 + 24
+    expect(surface.shows[0].bounds).toEqual({ x: 1088, y: 672, width: 344, height: 220 });
     expect(shown(surface).remainingMs).toBe(8000);
 
     expect(shield.covers[0].cursor).toBe('arrow');
     expect(shield.covers[0].panels).toEqual([
-      { tag: 'hud', x: 1088, y: 680, width: 344, height: 212 },
+      { tag: 'hud', x: 1088, y: 672, width: 344, height: 220 },
     ]);
     expect(shield.zones.at(-1)).toEqual([
-      { tag: 'hud', x: 1112, y: 704, width: 200, height: 120, path: '/tmp/a.png' },
+      { tag: 'hud', x: 1112, y: 696, width: 200, height: 120, path: '/tmp/a.png' },
     ]);
     expect(hud.payloadInfo()).toEqual({ path: '/tmp/a.png', width: 200, height: 120 });
   });
@@ -162,7 +171,7 @@ describe('HudManager 展示', () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(shield.zones.at(-1)).toEqual([
-      { tag: 'hud', x: 1110, y: 704, width: 180, height: 110, path: '/tmp/a.png' },
+      { tag: 'hud', x: 1110, y: 696, width: 180, height: 110, path: '/tmp/a.png' },
     ]);
   });
 
@@ -237,7 +246,7 @@ describe('HudManager 展示', () => {
 
   it('afterCapture 不是 hud 时不展示', async () => {
     const { hud, surface, settings } = setup();
-    settings.value = { afterCapture: 'editor', historyDays: 30, captureTimer: 0 };
+    settings.value = { afterCapture: 'editor', historyDays: 30 };
     await hud.show('/tmp/a.png', 7);
     expect(hud.visible).toBe(false);
     expect(surface.shows).toHaveLength(0);

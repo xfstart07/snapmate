@@ -143,14 +143,19 @@ function setup(
     get: () => ({
       afterCapture: options.afterCapture ?? ('hud' as const),
       historyDays: 30,
-      captureTimer: 0 as const,
     }),
   };
   const hud = new HudManager({
     settings,
     surface,
     shield: fakeShield as unknown as Shield,
-    thumbnail: () => ({ png: 'data:image/png;base64,', width: 200, height: 120 }),
+    thumbnail: () => ({
+      png: 'data:image/png;base64,',
+      width: 200,
+      height: 120,
+      imageWidth: 400,
+      imageHeight: 240,
+    }),
     workArea: () => EMPTY,
     timers: {
       setTimeout: clock.setTimeout as unknown as typeof setTimeout,

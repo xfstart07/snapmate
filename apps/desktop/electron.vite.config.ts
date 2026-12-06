@@ -36,7 +36,6 @@ export default defineConfig({
           pin: resolve('src/renderer/pin/index.html'),
           recorder: resolve('src/renderer/recorder/index.html'),
           recording: resolve('src/renderer/recording/index.html'),
-          countdown: resolve('src/renderer/countdown/index.html'),
         },
       },
     },

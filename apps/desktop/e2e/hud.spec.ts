@@ -138,6 +138,19 @@ test('默认:截图后浮出 HUD,编辑器不拿图,前台应用不变', async (
   await startRegion(app);
   const page = await waitForHud(app);
 
+  // 完成卡:自动复制角标 + 原图尺寸 + 带文字的动作条
+  await expect(page.locator('.thumb-status')).toHaveText('已复制');
+  await expect(page.locator('.thumb-size')).toHaveText(/^\d+ × \d+$/);
+  expect(await page.locator('.bar .lbl').allTextContents()).toEqual([
+    '复制',
+    '保存',
+    '贴图',
+    '标注',
+    '取字',
+    '设置',
+    '关闭',
+  ]);
+
   const payload = await hook(app, 'hudPayload');
   expect(payload).not.toBeNull();
   const history = await editor.evaluate(
@@ -371,7 +384,6 @@ test('设置窗口里的「截图后」切换后立刻影响下一次截图', as
   expect(await hook(app, 'getSettings')).toEqual({
     afterCapture: 'editor',
     historyDays: 30,
-    captureTimer: 0,
   });
 
   const editor = await editorPage(app);

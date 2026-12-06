@@ -66,9 +66,49 @@ body {
   transform: scale(1.015);
 }
 
+/* 完成卡角标:状态在左、原图尺寸在右;编辑遮罩(veil)盖在它们上面 */
+.thumb-status,
+.thumb-size {
+  position: absolute;
+  top: 8px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: rgba(12, 14, 20, 0.58);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.thumb-status {
+  left: 8px;
+}
+.thumb-status[hidden] {
+  display: none;
+}
+.thumb-status svg {
+  width: 11px;
+  height: 11px;
+  color: #7ef0b2;
+}
+.thumb-size {
+  right: 8px;
+  color: rgba(255, 255, 255, 0.82);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
 .veil {
   position: absolute;
   inset: 0;
+  z-index: 2;
   display: grid;
   place-items: center;
   opacity: 0;
@@ -77,7 +117,17 @@ body {
 }
 
 .veil-edit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   background: rgba(8, 8, 12, 0.42);
+}
+.veil-drag-hint {
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.78);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
 }
 .hud[data-state='shown'] .thumb:hover .veil-edit {
   opacity: 1;
@@ -170,21 +220,38 @@ body {
 }
 
 /* ---------- 工具条 ---------- */
+/* 完成卡的动作是图标 + 短标签:新用户不靠 tooltip 也能找到下一步 */
 .bar {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
   width: 100%;
-  height: 34px;
+  height: 42px;
 }
 .bar .tb {
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 42px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0;
   border-radius: 8px;
 }
 .bar .tb svg {
-  width: 17px;
-  height: 17px;
+  width: 16px;
+  height: 16px;
+}
+.bar .lbl {
+  font-size: 9px;
+  line-height: 1;
+  font-weight: 500;
+  color: var(--dim);
+  letter-spacing: 0.01em;
+}
+.bar .tb.primary .lbl {
+  color: #fff;
 }
 .grow {
   flex: 1;
