@@ -13,7 +13,7 @@ import {
   type Shape,
   type ShapeKind,
 } from '@snapmate/annotator';
-import type { SnapmateBridge } from '@snapmate/shared';
+import type { CaptureMode, SnapmateBridge } from '@snapmate/shared';
 import { iconSvg, type IconName } from '../shared/icons';
 
 declare global {
@@ -49,6 +49,19 @@ const TOOLS: Array<{ id: Tool; icon: IconName; tip: string; key: string }> = [
   { id: 'blur', icon: 'blur', tip: '模糊', key: 'B' },
   { id: 'pixelate', icon: 'pixelate', tip: '像素化', key: 'I' },
   { id: 'spotlight', icon: 'spotlight', tip: '聚光灯', key: 'S' },
+];
+
+const CAPTURE_MODE_ITEMS: Array<{
+  mode: CaptureMode;
+  label: string;
+  icon: IconName;
+  key: string;
+}> = [
+  { mode: 'region', label: '区域', icon: 'crop', key: '⇧⌘A' },
+  { mode: 'window', label: '窗口', icon: 'window', key: '⇧⌘W' },
+  { mode: 'scroll', label: '滚动', icon: 'scrollCapture', key: '⇧⌘S' },
+  { mode: 'fullscreen', label: '全屏', icon: 'monitor', key: '' },
+  { mode: 'recording', label: '录制', icon: 'record', key: '⇧⌘5' },
 ];
 
 const PALETTE = [
@@ -119,15 +132,15 @@ function requestRender(): void {
   });
 }
 
-/** 画布读不到 CSS 变量:取一次 --tool-accent 缓存住,和标注工具的冷光保持同源 */
-let toolAccent = '';
-function canvasToolAccent(): string {
-  if (!toolAccent) {
-    toolAccent = getComputedStyle(document.documentElement)
-      .getPropertyValue('--tool-accent')
+/** 画布读不到 CSS 变量:取一次裁剪框颜色缓存住,和 UI 的冷光保持同源 */
+let canvasCrop = '';
+function canvasCropColor(): string {
+  if (!canvasCrop) {
+    canvasCrop = getComputedStyle(document.documentElement)
+      .getPropertyValue('--canvas-crop')
       .trim();
   }
-  return toolAccent;
+  return canvasCrop;
 }
 
 function render(): void {
@@ -152,9 +165,13 @@ function render(): void {
     ctx.fillRect(0, cropDraft.y + cropDraft.height, w, h - cropDraft.y - cropDraft.height);
     ctx.fillRect(0, cropDraft.y, cropDraft.x, cropDraft.height);
     ctx.fillRect(cropDraft.x + cropDraft.width, cropDraft.y, w - cropDraft.x - cropDraft.width, cropDraft.height);
-    ctx.strokeStyle = canvasToolAccent();
-    ctx.lineWidth = Math.max(1, w / 800);
+    // 白线垫底:裁剪框要压在任意截图内容上,亮色图上靠深青,暗色图上靠白边
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = Math.max(3, w / 400);
     ctx.setLineDash([6, 4]);
+    ctx.strokeRect(cropDraft.x, cropDraft.y, cropDraft.width, cropDraft.height);
+    ctx.strokeStyle = canvasCropColor();
+    ctx.lineWidth = Math.max(1, w / 800);
     ctx.strokeRect(cropDraft.x, cropDraft.y, cropDraft.width, cropDraft.height);
     ctx.restore();
   }
@@ -162,6 +179,21 @@ function render(): void {
 }
 
 /* ---------- UI 构建 ---------- */
+function buildCaptureModes(): void {
+  const row = $<HTMLDivElement>('#captureModes');
+  row.innerHTML = '';
+  for (const item of CAPTURE_MODE_ITEMS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'mode';
+    b.dataset.mode = item.mode;
+    b.setAttribute('aria-label', `${item.label}${item.key ? ` ${item.key}` : ''}`);
+    b.innerHTML = `${iconSvg(item.icon)}<span class="mode-label">${item.label}</span><span class="mode-key">${item.key}</span>`;
+    b.addEventListener('click', () => snap.capture(item.mode));
+    row.appendChild(b);
+  }
+}
+
 function buildToolbar(): void {
   el.toolbar.innerHTML = '';
   for (const t of TOOLS) {
@@ -881,6 +913,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 /* ---------- 入口 ---------- */
+buildCaptureModes();
 buildToolbar();
 // 空状态也要能直接进历史:托盘菜单是隐藏入口,窗口里至少留一个可见的
 const emptyHistory = actButton('history', '历史记录', () => snap.openHistory(), 'open-history', '打开历史记录 ⌃⌘H');

@@ -50,7 +50,7 @@ SnapMate 复刻 CleanShot X 的核心体验:一键截屏 → 即时标注 → �
 | ~~Windows / Linux 跨平台~~(用户决定不做) | — | ❌ |
 | 可回编辑文件格式 + 查看器 | M6(超出项) | ⬜ |
 
-✅ = 实现 + 真机 e2e 通过。e2e:`pnpm e2e` 47 条(开发版),`pnpm e2e:packaged` 49 条(打包版,额外验证原生助手随包分发与依赖归类)。
+✅ = 实现 + 真机 e2e 通过。e2e:`pnpm e2e` 49 条(开发版),`pnpm e2e:packaged` 51 条(打包版,额外验证原生助手随包分发与依赖归类)。
 
 ## 下载和安装(macOS Apple Silicon)
 

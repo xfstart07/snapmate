@@ -1,4 +1,12 @@
-import { app, BrowserWindow, clipboard, globalShortcut, nativeImage, screen } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  globalShortcut,
+  nativeImage,
+  nativeTheme,
+  screen,
+} from 'electron';
 import { execFile } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
@@ -7,6 +15,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import {
   APP_NAME,
+  type CaptureMode,
   type HudAction,
   type RecordingResult,
   type ScrollAction,
@@ -347,7 +356,7 @@ function createEditorWindow(): BrowserWindow {
     minWidth: 720,
     minHeight: 480,
     title: APP_NAME,
-    backgroundColor: '#101014',
+    backgroundColor: '#eef1f7',
     show: false,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -450,7 +459,7 @@ function openHistory(): void {
     minWidth: 640,
     minHeight: 420,
     title: '历史记录',
-    backgroundColor: '#101014',
+    backgroundColor: '#eef1f7',
     show: false,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -472,7 +481,7 @@ function openRecording(path: string): void {
     minWidth: 560,
     minHeight: 380,
     title: '录屏结果',
-    backgroundColor: '#101014',
+    backgroundColor: '#eef1f7',
     show: false,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -621,7 +630,18 @@ function runScrollCapture(): void {
 
 app.setName(APP_NAME);
 
+/** 截图中心的模式表:新增入口 = shared 的 CAPTURE_MODES 加一项 + 这里接一个 handler */
+const captureActions: Record<CaptureMode, () => void> = {
+  region: () => void runRegionCapture(),
+  window: () => void runWindowCapture(),
+  scroll: runScrollCapture,
+  fullscreen: captureFullscreenToEditor,
+  recording: () => void runRegionRecording(),
+};
+
 app.whenReady().then(() => {
+  // 应用是浅色 Aurora 单主题:系统深色时也要让原生标题栏/菜单跟内容一致
+  nativeTheme.themeSource = 'light';
   installAppMenu({ openSettings: () => void openSettingsWindow() });
   // 开发期 Dock 里是 Electron 默认图标,换成 SnapMate 自己的;打包后图标来自 .app 里的 icns
   if (process.platform === 'darwin' && !app.isPackaged) {
@@ -669,6 +689,7 @@ app.whenReady().then(() => {
     settings,
     showInEditor,
     openHistory,
+    capture: (mode) => captureActions[mode](),
     stopRecording,
   });
 

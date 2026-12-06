@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type {
   AppInfo,
+  CaptureMode,
   CaptureResult,
   CaptureSource,
   HistoryEntry,
@@ -10,6 +11,7 @@ import type {
   RecordingResult,
   Settings,
 } from '@snapmate/shared';
+import { CAPTURE_MODES } from '@snapmate/shared';
 import { captureDir } from './capture';
 import { copyFileToClipboard, saveCapture, saveFileAs, writeClipboardPng } from './export';
 import type { HistoryStore } from './history';
@@ -26,6 +28,7 @@ export interface IpcDeps {
   settings: SettingsStore;
   showInEditor: (path: string) => void;
   openHistory: () => void;
+  capture: (mode: CaptureMode) => void;
   stopRecording: () => Promise<RecordingResult>;
 }
 
@@ -68,7 +71,7 @@ export function searchHistory(history: HistoryStore, ocr: OcrService, q: string)
 }
 
 export function registerIpc(deps: IpcDeps): void {
-  const { history, pins, ocr, settings, showInEditor, openHistory, stopRecording } = deps;
+  const { history, pins, ocr, settings, showInEditor, openHistory, capture, stopRecording } = deps;
 
   ipcMain.handle('app:info', (): AppInfo => ({
     name: app.getName(),
@@ -92,6 +95,11 @@ export function registerIpc(deps: IpcDeps): void {
   });
 
   ipcMain.on('history:open', () => openHistory());
+  ipcMain.on('capture:start', (_e, mode: unknown) => {
+    if (typeof mode === 'string' && (CAPTURE_MODES as readonly string[]).includes(mode)) {
+      capture(mode as CaptureMode);
+    }
+  });
   ipcMain.handle('history:list', (): HistoryEntry[] => history.listWithThumbs());
   ipcMain.handle('history:delete', (_e, id: string): Promise<void> => {
     return typeof id === 'string' ? history.delete(id) : Promise.resolve();

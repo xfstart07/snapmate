@@ -1,6 +1,6 @@
 /* 贴图窗口 = 图片本身:整窗可拖,悬停时顶部浮出工具条 */
 body {
-  background: #0d0d11;
+  background: var(--bg);
   cursor: grab;
   -webkit-app-region: drag;
 }

@@ -1,40 +1,147 @@
 /* 编辑器:画布为王,工具条浮在画布上方 */
 :root {
-  /* 标注工具的冷光:同一冷色家族里更亮的一档,只标画布上的工具状态(与 Studio 原型同源) */
-  --tool-accent: #5bd5f5;
-  --tool-accent-soft: rgba(91, 213, 245, 0.13);
+  /* 标注冷光在浅色玻璃上要压深才够对比;画布裁剪框另用亮青,并垫一圈白线 */
+  --tool-accent: #0e7490;
+  --tool-accent-soft: rgba(8, 145, 178, 0.12);
+  --canvas-crop: #0891b2;
 }
+/* 空状态就是截图中心:极光壁纸给背景,模式行给入口和快捷键 */
 #empty {
+  position: relative;
+  isolation: isolate;
   height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 14px;
+  gap: 16px;
+  overflow: hidden;
   color: var(--dim);
+  /* 浅色 Aurora:中心留白,左上白光、右上蓝光、右下紫光都收在边缘 */
+  background:
+    radial-gradient(44% 38% at 50% 45%, rgba(255, 255, 255, 0.9), transparent 70%),
+    var(--wallpaper);
+}
+/* 细点只在中段显影,边缘交给淡蓝灰暗角 */
+#empty::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(24, 24, 40, 0.12) 0.6px, transparent 0.6px);
+  background-size: 20px 20px;
+  opacity: 0.35;
+  mask-image: radial-gradient(112% 96% at 50% 47%, #000 4%, transparent 78%);
+  -webkit-mask-image: radial-gradient(112% 96% at 50% 47%, #000 4%, transparent 78%);
+}
+#empty::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(122% 100% at 50% 44%, transparent 42%, rgba(70, 82, 140, 0.12) 100%);
+}
+#empty > * {
+  position: relative;
+  z-index: 1;
+}
+.empty-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
 }
 #empty .ghost {
   width: 88px;
   height: 60px;
-  border: 1.5px dashed var(--line-strong);
+  border: 1.5px dashed rgba(24, 24, 40, 0.24);
   border-radius: 10px;
   position: relative;
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow:
+    0 18px 50px rgba(31, 35, 75, 0.12),
+    0 0 40px rgba(125, 194, 255, 0.18);
+  backdrop-filter: blur(2px);
 }
 #empty .ghost::after {
   content: '';
   position: absolute;
   inset: 8px 10px;
   border-radius: 4px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0 40%, transparent 40%);
+  background: linear-gradient(180deg, rgba(24, 24, 40, 0.1) 0 40%, transparent 40%);
 }
-#empty .keys {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 14px;
+.empty-title {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
   color: var(--text);
 }
-/* 空状态的历史入口比截图提示低一级:可发现,但不和主操作抢注意力 */
+.empty-sub {
+  font-size: 12.5px;
+  color: var(--dim);
+}
+/* 截图方式:一整块玻璃里分格,快捷键始终可见(Quiet 的密度) */
+.mode-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  width: min(560px, calc(100vw - 56px));
+  margin-top: 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.mode {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 10px 6px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--dim);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
+}
+.mode + .mode {
+  border-left: 1px solid var(--line);
+}
+.mode:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.mode:active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.mode:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.mode svg {
+  width: 18px;
+  height: 18px;
+}
+.mode-label {
+  font-size: 12px;
+  font-weight: 500;
+}
+.mode-key {
+  min-height: 12px;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+/* 空状态的历史入口比截图入口低一级:可发现,但不和主操作抢注意力 */
 #empty .empty-action {
   margin-top: 4px;
   height: 30px;
@@ -53,6 +160,7 @@
   align-items: center;
   justify-content: center;
   padding: 18px;
+  background: var(--wallpaper);
 }
 #canvasWrap {
   position: relative;
@@ -65,8 +173,8 @@
   display: block;
   border-radius: 8px;
   box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.08),
-    0 24px 70px rgba(0, 0, 0, 0.55);
+    0 0 0 1px rgba(24, 24, 40, 0.08),
+    0 18px 50px rgba(31, 35, 75, 0.18);
   cursor: crosshair;
 }
 #canvas[data-tool='crop'] {
@@ -139,7 +247,7 @@
   border: 2px solid transparent;
   padding: 0;
   cursor: pointer;
-  outline: 1px solid rgba(255, 255, 255, 0.16);
+  outline: 1px solid rgba(24, 24, 40, 0.16);
   transition:
     transform 0.12s var(--ease-out),
     outline-color 0.12s ease;
@@ -300,7 +408,7 @@
   resize: vertical;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: rgba(13, 13, 17, 0.6);
+  background: rgba(255, 255, 255, 0.72);
   color: var(--text);
   font: 12px/1.6 -apple-system, 'PingFang SC', sans-serif;
   padding: 8px 10px;

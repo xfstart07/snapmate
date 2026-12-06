@@ -5,6 +5,10 @@
 
 export const APP_NAME = 'SnapMate';
 
+/** 截图中心的入口;main 侧用同一张表验证 renderer 发来的字符串 */
+export const CAPTURE_MODES = ['region', 'window', 'scroll', 'fullscreen', 'recording'] as const;
+export type CaptureMode = (typeof CAPTURE_MODES)[number];
+
 /** 截图来源 = 历史文件名前缀,文件即真相 */
 export type CaptureSource =
   | 'region'
@@ -52,6 +56,8 @@ export interface SnapmateBridge {
   stageFile(png: Uint8Array, name?: string): Promise<string>;
   /** 打开历史记录窗口;已开着就聚焦并刷新 */
   openHistory(): void;
+  /** 从截图中心发起一次截图;mode 由 main 侧白名单校验 */
+  capture(mode: CaptureMode): void;
   /** 历史记录(最新的在前) */
   historyList(): Promise<HistoryEntry[]>;
   /** 删除历史记录(移进废纸篓,可找回) */

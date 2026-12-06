@@ -1,26 +1,33 @@
-/* SnapMate 设计系统(所有窗口共用):内容为王,chrome 后退,唯一功能蓝 */
+/* SnapMate 设计系统(所有窗口共用):Aurora 浅色基线,内容为王,chrome 后退 */
 :root {
-  color-scheme: dark;
-  --bg: #0b0c10;
-  --panel: rgba(21, 23, 30, 0.74);
-  --panel-solid: #14161c;
-  --line: rgba(255, 255, 255, 0.08);
-  --line-strong: rgba(255, 255, 255, 0.15);
-  --text: #f2f4f8;
-  --dim: #a2a8b6;
-  --accent: #5aa2ff;
-  --accent-press: #2f6fed;
-  /* 实心主按钮的底色:白字要过 4.5:1,亮 accent 只够当图标/描边,不能当按钮底 */
-  --accent-fill: #2563d9;
-  --accent-soft: rgba(90, 162, 255, 0.16);
-  --danger: #ff453a;
-  --danger-soft: rgba(255, 69, 58, 0.14);
-  --hover: rgba(255, 255, 255, 0.07);
-  --blur: blur(28px) saturate(1.5);
-  /* 上侧 1px 内高光 + 双层投影:玻璃面板的"厚度"来自这两层 */
+  color-scheme: light;
+  --bg: #eef1f7;
+  --panel: rgba(255, 255, 255, 0.76);
+  --panel-solid: rgba(255, 255, 255, 0.94);
+  --line: rgba(24, 24, 40, 0.09);
+  --line-strong: rgba(24, 24, 40, 0.16);
+  --text: #1b1b1f;
+  --dim: #5e5f68;
+  --accent: #6250f0;
+  --accent-press: #4f3fd6;
+  /* 实心主按钮的底色:白字对 #6250f0 有 5.4:1;亮紫只做图标/描边 */
+  --accent-fill: #6250f0;
+  --accent-soft: rgba(109, 93, 252, 0.12);
+  --danger: #d70015;
+  --danger-soft: rgba(215, 0, 21, 0.08);
+  --hover: rgba(24, 24, 40, 0.055);
+  --blur: blur(24px) saturate(1.65);
+  /* 上侧 1px 内高光 + 柔和投影:浅色玻璃的"厚度"来自白色高光和蓝灰阴影 */
   --shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.05),
-    0 8px 24px rgba(0, 0, 0, 0.34);
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    0 1px 2px rgba(31, 35, 75, 0.06),
+    0 16px 40px rgba(31, 35, 75, 0.12);
+  /* Aurora 壁纸:左上白光、右上蓝光、右下紫光,底色是冷白 */
+  --wallpaper:
+    radial-gradient(60% 55% at 8% 0%, rgba(255, 255, 255, 0.92), transparent 60%),
+    radial-gradient(52% 48% at 100% 0%, rgba(125, 194, 255, 0.4), transparent 62%),
+    radial-gradient(54% 50% at 82% 100%, rgba(174, 158, 246, 0.3), transparent 62%),
+    linear-gradient(142deg, #f0f2f8 0%, #f6f4fa 48%, #edf5fa 100%);
   --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
   /* 进场专用:收尾快而不生硬(出场沿用它自己的路径回去) */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -62,13 +69,13 @@ body {
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(24, 24, 40, 0.16);
   border-radius: 5px;
   border: 3px solid transparent;
   background-clip: content-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.22);
+  background: rgba(24, 24, 40, 0.26);
   background-clip: content-box;
 }
 ::-webkit-scrollbar-corner {
@@ -107,7 +114,7 @@ body {
 .tb:active {
   transform: scale(0.95);
 }
-/* 激活态只用蓝染底 + 蓝色图标:工具条上刺眼的色块或描边会抢过画布 */
+/* 激活态用紫染底 + 紫色图标:工具条上刺眼的色块或描边会抢过画布 */
 .tb.active {
   background: var(--accent-soft);
   color: var(--accent);
@@ -163,7 +170,7 @@ body {
   white-space: nowrap;
   z-index: 60;
   pointer-events: none;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 10px 28px rgba(31, 35, 75, 0.18);
 }
 @keyframes tip-in {
   from {
@@ -211,7 +218,7 @@ body {
 .act:active {
   transform: scale(0.97);
 }
-/* 主按钮平涂深功能蓝、白字:macOS 的 prominent 按钮语言,同时白字对 #2563d9 有 5.4:1 */
+/* 主按钮平涂 Aurora 紫、白字:macOS 的 prominent 按钮语言,白字对 #6250f0 有 5.4:1 */
 .act.primary {
   background: var(--accent-fill);
   border-color: transparent;
@@ -235,12 +242,13 @@ body {
 kbd {
   font-family: inherit;
   font-size: 12px;
-  background: var(--panel-solid);
+  background: rgba(255, 255, 255, 0.72);
   border: 1px solid var(--line-strong);
   border-bottom-width: 2px;
   border-radius: 6px;
   padding: 2px 7px;
   color: var(--text);
+  box-shadow: inset 0 -1px 0 rgba(24, 24, 40, 0.08);
 }
 
 /* ---------- toast ---------- */

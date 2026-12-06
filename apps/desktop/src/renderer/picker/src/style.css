@@ -1,10 +1,8 @@
-/* 窗口选择器:与 HUD/设置同款暗色面板语言,缩略图是主角 */
+/* 窗口选择器:浅色 Aurora 面板语言,缩略图是主角 */
 body {
   display: flex;
   flex-direction: column;
-  background:
-    radial-gradient(120% 80% at 50% -10%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 60%),
-    var(--bg);
+  background: var(--wallpaper);
 }
 
 header {
@@ -41,13 +39,13 @@ h1 {
   width: 10px;
 }
 #grid::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(24, 24, 40, 0.16);
   border: 3px solid transparent;
   background-clip: content-box;
   border-radius: 8px;
 }
 #grid::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(255, 255, 255, 0.2);
+  background-color: rgba(24, 24, 40, 0.26);
 }
 
 .card {
@@ -70,9 +68,9 @@ h1 {
 }
 .card:hover {
   border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-  background: #191c24;
+  background: #fff;
   transform: translateY(-1px);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 8px 22px rgba(31, 35, 75, 0.14);
 }
 .card:active {
   transform: translateY(0) scale(0.995);
@@ -90,7 +88,7 @@ h1 {
   object-fit: contain;
   border-radius: 6px;
   border: 1px solid var(--line);
-  background: #000;
+  background: #e8ecf4;
 }
 
 .card .meta {
@@ -125,7 +123,7 @@ h1 {
   max-height: 150px;
   border-radius: 6px;
   border: 1px dashed var(--line-strong);
-  background: rgba(255, 255, 255, 0.02);
+  background: rgba(255, 255, 255, 0.4);
 }
 
 #empty {

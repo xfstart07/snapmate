@@ -21,7 +21,7 @@ export function openSettingsWindow(): BrowserWindow {
     maximizable: false,
     fullscreenable: false,
     title: 'SnapMate 设置',
-    backgroundColor: '#101014',
+    backgroundColor: '#eef1f7',
     show: false,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),

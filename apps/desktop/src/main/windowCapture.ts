@@ -234,7 +234,7 @@ export class WindowCaptureManager {
       width: 860,
       height: 560,
       title: scroll ? '滚动截图' : '窗口截图',
-      backgroundColor: '#101014',
+      backgroundColor: '#eef1f7',
       show: false,
       alwaysOnTop: true,
       webPreferences: {

@@ -51,6 +51,12 @@ export const ICONS = {
   image: svg(
     '<rect x="2.5" y="3.5" width="13" height="11" rx="1.8"/><circle cx="6.4" cy="7" r="1.2"/><path d="M3.2 13.2l3.6-3.6 2.6 2.6 2.4-2.4 3 3"/>',
   ),
+  window: svg(
+    '<rect x="2.5" y="4" width="13" height="10" rx="1.6"/><path d="M2.5 7h13"/><path d="M4.6 5.5h.1M6.4 5.5h.1M8.2 5.5h.1"/>',
+  ),
+  monitor: svg(
+    '<rect x="2.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M7 15h4M9 12.5V15"/>',
+  ),
   record: svg('<circle cx="9" cy="9" r="6.2"/><circle cx="9" cy="9" r="2.8" fill="currentColor" stroke="none"/>'),
   ocr: svg('<path d="M3 4.5h7M6.5 4.5V13.5"/><path d="M11 6.5h4M11 10h4M11 13.5h4"/>'),
   gear: svg(

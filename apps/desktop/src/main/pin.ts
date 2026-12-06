@@ -96,7 +96,7 @@ export class PinManager {
       hasShadow: true,
       show: false,
       skipTaskbar: true,
-      backgroundColor: '#0d0d11',
+      backgroundColor: '#eef1f7',
       webPreferences: {
         preload: join(__dirname, '../preload/pin.js'),
       },

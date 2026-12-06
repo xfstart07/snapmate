@@ -28,7 +28,7 @@ pnpm dev / build / test / e2e / typecheck
 ## 质量铁律(用户明确要求:200% 于 CleanShot)
 
 1. 功能不是"能跑"就完:对齐 CleanShot 的交互细节(工具条出现方式、子面板、快捷键、Esc/Enter 语义),每期再叠加超出项。
-2. UI 标准:暗色半透明面板 + backdrop blur、圆角、1px 细边框、悬停/按下态、tooltip + 快捷键提示。**图标一律内联 SVG,禁止 emoji/纯文字占位上线**。
+2. UI 标准:浅色 Aurora 半透明面板 + backdrop blur、圆角、1px 细边框、悬停/按下态、tooltip + 快捷键提示。Aurora 做整体基线,Quiet 的信息密度与键盘提示,Studio 冷光只用于编辑器/标注工具。**图标一律内联 SVG,禁止 emoji/纯文字占位上线**。
 3. 渲染同源原则同样适用于 UI 状态:工具激活态、按钮禁用态必须反映真实 store 状态。
 4. 每个 UI 交付前真机看过(e2e 截图或手动),不靠脑补。
 
