@@ -1,6 +1,6 @@
 {
   "name": "snapmate-desktop",
-  "version": "0.2.1",
+  "version": "0.2.5",
   "private": true,
   "description": "SnapMate Electron 桌面应用",
   "author": "xfstart07",
