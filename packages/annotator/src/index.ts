@@ -57,6 +57,10 @@ export interface Shape {
   fontSize?: number;
   /** 文本字体栈;缺省用系统字体 */
   fontFamily?: string;
+  /** 文本背景色;null/缺省 = 无背景 */
+  backgroundColor?: string | null;
+  /** 文本背景圆角(文档单位) */
+  cornerRadius?: number;
   color?: string;
   strokeWidth?: number;
   counterValue?: number;

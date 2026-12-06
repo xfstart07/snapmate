@@ -18,10 +18,12 @@ import { iconSvg, type IconName } from '../shared/icons';
 import {
   FONT_CHOICES,
   MAX_FONT_SIZE,
+  MAX_TEXT_RADIUS,
   MIN_FONT_SIZE,
   PALETTE,
   SHAPE_TOOLS,
   STROKE_WIDTH_COUNT,
+  TEXT_BACKGROUNDS,
   TOOL_SETTINGS_KEY,
   defaultToolSettings,
   fontStack,
@@ -498,14 +500,16 @@ function buildSizeRange(
   id: string,
   value: number,
   onChange: (value: number) => void,
+  min = MIN_FONT_SIZE,
+  max = MAX_FONT_SIZE,
 ): HTMLDivElement {
   const wrap = document.createElement('div');
   wrap.className = 'opt-range';
   const input = document.createElement('input');
   input.type = 'range';
   input.id = id;
-  input.min = String(MIN_FONT_SIZE);
-  input.max = String(MAX_FONT_SIZE);
+  input.min = String(min);
+  input.max = String(max);
   input.step = '1';
   input.value = String(value);
   const out = document.createElement('span');
@@ -549,6 +553,41 @@ function buildTextOptions(): HTMLDivElement {
       settings.text.fontSize = value;
       persistSettings();
     }),
+  );
+
+  wrap.append(optionLabel('背景'));
+  const bg = document.createElement('select');
+  bg.className = 'opt-select';
+  bg.id = 'opt-text-bg';
+  for (const item of TEXT_BACKGROUNDS) {
+    const option = document.createElement('option');
+    option.value = item.id;
+    option.textContent = item.label;
+    bg.appendChild(option);
+  }
+  bg.value =
+    TEXT_BACKGROUNDS.find((item) => item.color === settings.text.backgroundColor)?.id ?? 'none';
+  bg.addEventListener('change', () => {
+    const choice = TEXT_BACKGROUNDS.find((item) => item.id === bg.value);
+    if (!choice) return;
+    settings.text.backgroundColor = choice.color;
+    persistSettings();
+    requestRender();
+  });
+  wrap.appendChild(bg);
+
+  wrap.append(optionLabel('圆角'));
+  wrap.appendChild(
+    buildSizeRange(
+      'opt-text-radius',
+      settings.text.cornerRadius,
+      (value) => {
+        settings.text.cornerRadius = value;
+        persistSettings();
+      },
+      0,
+      MAX_TEXT_RADIUS,
+    ),
   );
   return wrap;
 }
@@ -832,12 +871,14 @@ el.canvas.addEventListener('pointerup', (e) => {
 /* ---------- 文字输入 ---------- */
 function openTextEntry(pos: { x: number; y: number }): void {
   const { left, top } = cssFromImage(pos.x, pos.y);
-  const cssSize =
-    settings.text.fontSize * (el.canvas.getBoundingClientRect().width / el.canvas.width);
+  const scale = el.canvas.getBoundingClientRect().width / el.canvas.width;
+  const cssSize = settings.text.fontSize * scale;
   el.textEntry.style.left = `${left}px`;
   el.textEntry.style.top = `${top}px`;
   el.textEntry.style.fontSize = `${Math.max(12, cssSize)}px`;
   el.textEntry.style.fontFamily = textFont();
+  el.textEntry.style.background = settings.text.backgroundColor ?? 'var(--panel)';
+  el.textEntry.style.borderRadius = `${Math.max(0, settings.text.cornerRadius * scale)}px`;
   el.textEntry.hidden = false;
   el.textEntry.dataset.at = `${pos.x},${pos.y}`;
   el.textEntry.value = '';
@@ -862,6 +903,8 @@ el.textEntry.addEventListener('keydown', (e) => {
           color: color(),
           fontSize: settings.text.fontSize,
           fontFamily: textFont(),
+          backgroundColor: settings.text.backgroundColor ?? undefined,
+          cornerRadius: settings.text.cornerRadius,
         },
       });
       requestRender();

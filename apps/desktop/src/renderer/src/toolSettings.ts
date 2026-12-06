@@ -33,18 +33,34 @@ export function fontStack(id: FontId): string {
   return FONT_CHOICES.find((f) => f.id === id)?.stack ?? FONT_CHOICES[0].stack;
 }
 
+/** 文字背景:只给中性底色,避免和文字颜色互相吃掉 */
+export const TEXT_BACKGROUNDS = [
+  { id: 'none', label: '无背景', color: null },
+  { id: 'white', label: '白底', color: '#ffffff' },
+  { id: 'dark', label: '黑底', color: '#1b1b1f' },
+  { id: 'yellow', label: '黄底', color: '#ffd60a' },
+] as const;
+export type TextBackgroundId = (typeof TEXT_BACKGROUNDS)[number]['id'];
+
 export const STROKE_WIDTH_COUNT = 3;
 export const DEFAULT_TEXT_SIZE = 32;
 export const DEFAULT_COUNTER_SIZE = 24;
+export const DEFAULT_TEXT_RADIUS = 8;
 export const MIN_FONT_SIZE = 10;
 export const MAX_FONT_SIZE = 160;
+export const MAX_TEXT_RADIUS = 32;
 
 export interface ToolSettings {
   /** 全工具共享上一次颜色(与视频里「同步属性」一致) */
   color: string;
   /** 每个形状工具记住自己的线宽槽位(工具槽位记忆) */
   strokeWidthIdx: Record<ShapeTool, number>;
-  text: { fontSize: number; fontId: FontId };
+  text: {
+    fontSize: number;
+    fontId: FontId;
+    backgroundColor: string | null;
+    cornerRadius: number;
+  };
   counter: { fontSize: number };
 }
 
@@ -52,7 +68,12 @@ export function defaultToolSettings(): ToolSettings {
   return {
     color: PALETTE[0],
     strokeWidthIdx: { arrow: 1, rect: 1, ellipse: 1, line: 1, pencil: 1, highlighter: 1 },
-    text: { fontSize: DEFAULT_TEXT_SIZE, fontId: 'system' },
+    text: {
+      fontSize: DEFAULT_TEXT_SIZE,
+      fontId: 'system',
+      backgroundColor: null,
+      cornerRadius: DEFAULT_TEXT_RADIUS,
+    },
     counter: { fontSize: DEFAULT_COUNTER_SIZE },
   };
 }
@@ -87,6 +108,11 @@ export function sanitizeToolSettings(raw: unknown): ToolSettings {
     typeof text.fontId === 'string' && FONT_CHOICES.some((f) => f.id === text.fontId)
       ? (text.fontId as FontId)
       : d.text.fontId;
+  const background =
+    typeof text.backgroundColor === 'string' &&
+    TEXT_BACKGROUNDS.some((item) => item.color === text.backgroundColor)
+      ? text.backgroundColor
+      : d.text.backgroundColor;
 
   const counter = isRecord(raw.counter) ? raw.counter : {};
 
@@ -96,6 +122,8 @@ export function sanitizeToolSettings(raw: unknown): ToolSettings {
     text: {
       fontSize: intIn(text.fontSize, MIN_FONT_SIZE, MAX_FONT_SIZE, d.text.fontSize),
       fontId,
+      backgroundColor: background,
+      cornerRadius: intIn(text.cornerRadius, 0, MAX_TEXT_RADIUS, d.text.cornerRadius),
     },
     counter: {
       fontSize: intIn(counter.fontSize, MIN_FONT_SIZE, MAX_FONT_SIZE, d.counter.fontSize),

@@ -197,8 +197,26 @@ export function drawShape(ctx: Ctx2D, s: Shape): void {
     case 'text': {
       const fontSize = s.fontSize ?? TEXT_FONT_SIZE;
       ctx.font = `${fontSize}px ${s.fontFamily ?? DEFAULT_TEXT_FONT}`;
+      const text = s.text ?? '';
+      if (s.backgroundColor) {
+        const padX = fontSize * 0.35;
+        const padY = fontSize * 0.2;
+        const boxW = Math.max(ctx.measureText(text).width + padX * 2, fontSize);
+        const boxH = fontSize + padY * 2;
+        ctx.fillStyle = s.backgroundColor;
+        ctx.beginPath();
+        ctx.roundRect(
+          pts[0].x - padX,
+          pts[0].y - padY,
+          boxW,
+          boxH,
+          Math.max(0, s.cornerRadius ?? 0),
+        );
+        ctx.fill();
+        ctx.fillStyle = color;
+      }
       ctx.textBaseline = 'top';
-      ctx.fillText(s.text ?? '', pts[0].x, pts[0].y);
+      ctx.fillText(text, pts[0].x, pts[0].y);
       break;
     }
     case 'counter': {

@@ -82,6 +82,11 @@ test('工具默认值:字体/字号可调,线宽按工具槽位记忆', async ({
     input.value = '64';
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
+  await editor.selectOption('#opt-text-bg', 'dark');
+  await editor.locator('#opt-text-radius').evaluate((input: HTMLInputElement) => {
+    input.value = '12';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
   await canvasDrag(editor, 0.3, 0.3, 0.3, 0.3);
   await editor.keyboard.type('font');
   await editor.keyboard.press('Enter');
@@ -89,6 +94,8 @@ test('工具默认值:字体/字号可调,线宽按工具槽位记忆', async ({
   const text = (await editorDoc(editor)).shapes.at(-1)!;
   expect(text.fontSize).toBe(64);
   expect(text.fontFamily).toContain('Menlo');
+  expect(text.backgroundColor).toBe('#1b1b1f');
+  expect(text.cornerRadius).toBe(12);
 
   // 线宽是每个工具自己的槽位:箭头 2 档,矩形 0 档
   await editor.click('#tb-arrow');
@@ -110,6 +117,8 @@ test('工具默认值:字体/字号可调,线宽按工具槽位记忆', async ({
   );
   const persisted = await editorHook(editor, 'settings');
   expect(persisted.text.fontId).toBe('menlo');
+  expect(persisted.text.backgroundColor).toBe('#1b1b1f');
+  expect(persisted.text.cornerRadius).toBe(12);
   expect(persisted.strokeWidthIdx.arrow).toBe(2);
 });
 

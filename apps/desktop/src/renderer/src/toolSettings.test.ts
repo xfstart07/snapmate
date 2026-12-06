@@ -19,7 +19,12 @@ describe('toolSettings', () => {
     const raw = {
       color: '#32d74b',
       strokeWidthIdx: { arrow: 2, rect: 0 },
-      text: { fontSize: 48, fontId: 'pingfang' },
+      text: {
+        fontSize: 48,
+        fontId: 'pingfang',
+        backgroundColor: '#1b1b1f',
+        cornerRadius: 12,
+      },
       counter: { fontSize: 20 },
     };
     const parsed = parseToolSettings(JSON.stringify(raw));
@@ -27,15 +32,25 @@ describe('toolSettings', () => {
     expect(parsed.strokeWidthIdx.arrow).toBe(2);
     expect(parsed.strokeWidthIdx.rect).toBe(0);
     expect(parsed.strokeWidthIdx.ellipse).toBe(1);
-    expect(parsed.text).toEqual({ fontSize: 48, fontId: 'pingfang' });
+    expect(parsed.text).toEqual({
+      fontSize: 48,
+      fontId: 'pingfang',
+      backgroundColor: '#1b1b1f',
+      cornerRadius: 12,
+    });
     expect(parsed.counter.fontSize).toBe(20);
   });
 
-  it('非法颜色/字体回默认,字号钳制到范围', () => {
+  it('非法颜色/字体/背景回默认,字号与圆角钳制到范围', () => {
     const parsed = sanitizeToolSettings({
       color: '#123456',
       strokeWidthIdx: { arrow: 99, rect: -4 },
-      text: { fontSize: 9999, fontId: 'comic-sans' },
+      text: {
+        fontSize: 9999,
+        fontId: 'comic-sans',
+        backgroundColor: '#123456',
+        cornerRadius: 999,
+      },
       counter: { fontSize: Number.NaN },
     });
     expect(parsed.color).toBe(PALETTE[0]);
@@ -43,6 +58,8 @@ describe('toolSettings', () => {
     expect(parsed.strokeWidthIdx.rect).toBe(0);
     expect(parsed.text.fontSize).toBe(160);
     expect(parsed.text.fontId).toBe('system');
+    expect(parsed.text.backgroundColor).toBeNull();
+    expect(parsed.text.cornerRadius).toBe(32);
     expect(parsed.counter.fontSize).toBe(DEFAULT_COUNTER_SIZE);
   });
 
