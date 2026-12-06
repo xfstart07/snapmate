@@ -58,6 +58,7 @@ const bridge: SnapmateBridge = {
   ocr: (path: string): Promise<string> => ipcRenderer.invoke('ocr:recognize', path),
   historySearch: (q: string) => ipcRenderer.invoke('history:search', q),
   importToHistory: (path: string) => ipcRenderer.invoke('import:history', path),
+  importImages: () => ipcRenderer.invoke('import:pick'),
   // File 能跨 contextBridge(结构化克隆),磁盘路径只能在主进程侧解析
   pathForFile: (file: unknown): string => {
     try {

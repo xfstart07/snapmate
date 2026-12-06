@@ -21,6 +21,7 @@ const toastEl = document.querySelector<HTMLDivElement>('#toast')!;
 const searchClear = document.querySelector<HTMLButtonElement>('#search-clear')!;
 const dropZone = document.querySelector<HTMLDivElement>('#dropZone')!;
 const clearAll = document.querySelector<HTMLButtonElement>('#clearAll')!;
+const importBtn = document.querySelector<HTMLButtonElement>('#importBtn')!;
 
 const ORDER: CaptureSource[] = ['region', 'window', 'scroll', 'fullscreen', 'merge', 'import'];
 
@@ -53,11 +54,20 @@ function visible(): HistoryEntry[] {
 function timeStr(ts: number): string {
   const d = new Date(ts);
   const pad = (n: number) => String(n).padStart(2, '0');
-  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  const today = new Date().setHours(0, 0, 0, 0);
-  if (ts >= today) return hm;
-  if (ts >= today - 24 * 3600 * 1000) return `昨天 ${hm}`;
-  return `${d.getMonth() + 1}-${d.getDate()} ${hm}`;
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** 日期分组标题:今天/昨天用相对词,今年内省掉年份 */
+function dayLabel(ts: number): string {
+  const day = new Date(ts);
+  day.setHours(0, 0, 0, 0);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const diff = Math.round((today.getTime() - day.getTime()) / 86400000);
+  if (diff === 0) return '今天';
+  if (diff === 1) return '昨天';
+  const md = `${day.getMonth() + 1}月${day.getDate()}日`;
+  return day.getFullYear() === today.getFullYear() ? md : `${day.getFullYear()}年${md}`;
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -92,7 +102,7 @@ function clearSelection(): void {
 
 /** 只刷新选中态,不重建网格(保持滚动位置与焦点) */
 function paintSelection(): void {
-  for (const card of grid.children) {
+  for (const card of grid.querySelectorAll<HTMLElement>('.card')) {
     const on = selected.has(card.id.slice(5));
     card.classList.toggle('selected', on);
     card.setAttribute('aria-checked', String(on));
@@ -135,7 +145,21 @@ function render(): void {
   if (sig !== renderedSig) {
     renderedSig = sig;
     grid.innerHTML = '';
-    for (const entry of list) grid.appendChild(card(entry));
+    // 按天分组:同一天的截图放进同一段,日期标题随滚动吸顶
+    let lastDay = '';
+    let bucket: HTMLElement | null = null;
+    for (const entry of list) {
+      const label = dayLabel(entry.createdAt);
+      if (label !== lastDay || !bucket) {
+        const section = node('section', 'day');
+        section.append(node('div', 'dayHead', label));
+        bucket = node('div', 'cards');
+        section.append(bucket);
+        grid.append(section);
+        lastDay = label;
+      }
+      bucket.append(card(entry));
+    }
     if (focusId && !list.some((e) => e.id === focusId)) focusId = null;
   }
 
@@ -186,6 +210,20 @@ clearAll.addEventListener('click', () => {
       toast(n > 0 ? `已清空,${n} 张都移进了废纸篓` : '历史已经是空的');
     } catch (err) {
       toast(`清空失败:${err instanceof Error ? err.message : String(err)}`);
+    }
+  })();
+});
+
+importBtn.innerHTML = `${iconSvg('importTo')}<span>导入图片</span>`;
+importBtn.addEventListener('click', () => {
+  void (async () => {
+    try {
+      const n = await snap.importImages();
+      if (n === 0) return;
+      await refresh();
+      toast(`已导入 ${n} 张`);
+    } catch (err) {
+      toast(`导入失败:${err instanceof Error ? err.message : String(err)}`);
     }
   })();
 });
@@ -493,10 +531,12 @@ document.addEventListener('keydown', (e) => {
     case 'ArrowUp':
     case 'ArrowDown': {
       e.preventDefault();
-      const cards = [...grid.children] as HTMLElement[];
+      const cards = [...grid.querySelectorAll<HTMLElement>('.card')];
       if (cards.length === 0) break;
       const index = cards.findIndex((c) => c.id === `card-${focusId}`);
-      const cols = index >= 0 ? cards.filter((c) => c.offsetTop === cards[index].offsetTop).length : 1;
+      // 列数按当前卡片所在的那一段算;跨天分组后 offsetTop 不在同一坐标系
+      const row = cards[index >= 0 ? index : 0]?.closest('.cards');
+      const cols = row ? row.children.length : 1;
       const delta =
         e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' ? -cols : cols;
       const next = cards[(Math.max(index, 0) + delta + cards.length) % cards.length];

@@ -96,6 +96,8 @@ export interface SnapmateBridge {
   historySearch(q: string): Promise<HistoryHit[]>;
   /** 把磁盘上的一张 PNG 导入历史(复制,不动原文件) */
   importToHistory(path: string): Promise<HistoryEntry | null>;
+  /** 打开系统文件选择器导入图片,返回成功导入的张数 */
+  importImages(): Promise<number>;
   /** 拖放导入用:拿 drop 进来的 File 的磁盘路径(preload 里走 webUtils) */
   pathForFile(file: unknown): string;
   /** 停止录制并打开结果窗口 */

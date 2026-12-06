@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, nativeImage, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } from 'electron';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type {
@@ -184,6 +184,27 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle('import:history', (_e, path: string): HistoryEntry | null => {
     if (typeof path !== 'string' || !path) return null;
     return history.import(path); // 进历史即排队索引(onAdded)
+  });
+
+  // 历史工作台的「导入图片」:系统选择器一次可多选,逐张复制进历史
+  ipcMain.handle('import:pick', async (event): Promise<number> => {
+    const owner = BrowserWindow.fromWebContents(event.sender);
+    const options: Electron.OpenDialogOptions = {
+      title: '导入图片到历史',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        { name: '图片', extensions: ['png', 'jpg', 'jpeg', 'heic', 'tiff', 'webp', 'gif'] },
+      ],
+    };
+    const result = owner
+      ? await dialog.showOpenDialog(owner, options)
+      : await dialog.showOpenDialog(options);
+    if (result.canceled) return 0;
+    let imported = 0;
+    for (const path of result.filePaths) {
+      if (history.import(path)) imported += 1;
+    }
+    return imported;
   });
 
   // Quick Access:从发起窗口把文件拖到任意 app

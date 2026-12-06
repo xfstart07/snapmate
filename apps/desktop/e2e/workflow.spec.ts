@@ -61,6 +61,8 @@ test('历史:截图入历史,删除后从历史消失,拼接结果作为新条�
   const history = await app.waitForEvent('window');
   await history.waitForSelector('.card');
   expect(await history.locator('.card').count()).toBeGreaterThanOrEqual(2);
+  // 工作台按天分组:今天的截图落在"今天"段
+  await expect(history.locator('.dayHead').first()).toHaveText('今天');
 
   // 悬停卡片 → 动作条 → 删除(正式环境进废纸篓;测试环境直接删,不把测试截图丢进用户的废纸篓)
   const before = await historyState(history);
