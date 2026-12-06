@@ -23,6 +23,7 @@ const bridge: SnapmateBridge = {
     ipcRenderer.invoke('export:save', png, source),
   exportSaveAs: (png: Uint8Array): Promise<string | null> =>
     ipcRenderer.invoke('export:save-as', png),
+  finishEditor: (png: Uint8Array): Promise<void> => ipcRenderer.invoke('editor:finish', png),
   stageFile: (png: Uint8Array, name?: string): Promise<string> => ipcRenderer.invoke('file:stage', png, name),
   openHistory: () => ipcRenderer.send('history:open'),
   capture: (mode) => ipcRenderer.send('capture:start', mode),

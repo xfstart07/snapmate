@@ -1,8 +1,8 @@
-/** 背景预设库:渐变/壁纸/纯色三组网格,以及「最近 / 保存」的本地记录。 */
+/** 背景预设库:渐变/壁纸/模糊/纯色四组网格,以及「最近 / 保存」的本地记录。 */
 
 import { WALLPAPERS, type BgStyle } from '@snapmate/annotator';
 
-export type BgKind = 'gradient' | 'wallpaper' | 'solid';
+export type BgKind = 'gradient' | 'wallpaper' | 'blur' | 'solid';
 
 export interface BgPreset {
   id: string;
@@ -10,6 +10,8 @@ export interface BgPreset {
   kind: BgKind;
   colors: [string, string] | null;
   wallpaper?: string;
+  /** 模糊强度 1~4,仅 kind === 'blur' */
+  blur?: number;
 }
 
 /** 最近/保存里记录的是「外观 + 参数」快照,一键复用整张成品风格 */
@@ -18,6 +20,7 @@ export interface BgRecipe {
   kind: BgKind;
   colors: [string, string] | null;
   wallpaper?: string;
+  blur?: number;
   padding: number;
   radius: number;
   outerRadius: number;
@@ -76,6 +79,13 @@ const WALLPAPER_PRESETS: BgPreset[] = Object.entries(WALLPAPERS).map(([id, def])
   wallpaper: id,
 }));
 
+const BLUR_PRESETS: BgPreset[] = [
+  { id: 'bl-1', label: '轻柔模糊', kind: 'blur', colors: null, blur: 1 },
+  { id: 'bl-2', label: '标准模糊', kind: 'blur', colors: null, blur: 2 },
+  { id: 'bl-3', label: '强模糊', kind: 'blur', colors: null, blur: 3 },
+  { id: 'bl-4', label: '极致模糊', kind: 'blur', colors: null, blur: 4 },
+];
+
 const SOLID_COLORS: Array<[string, string]> = [
   ['#f5f5f7', '纯白'],
   ['#ffffff', '亮白'],
@@ -98,6 +108,7 @@ const SOLID_PRESETS: BgPreset[] = SOLID_COLORS.map(([color, label], i) => ({
 export const BG_PRESETS: Record<BgKind, BgPreset[]> = {
   gradient: GRADIENT_PRESETS,
   wallpaper: WALLPAPER_PRESETS,
+  blur: BLUR_PRESETS,
   solid: SOLID_PRESETS,
 };
 
@@ -130,13 +141,23 @@ function sanitizeRecipe(raw: unknown): BgRecipe | null {
     typeof raw.wallpaper === 'string' && raw.wallpaper in WALLPAPERS
       ? raw.wallpaper
       : undefined;
-  if (!colors && !wallpaper) return null;
-  const kind = raw.kind === 'wallpaper' || raw.kind === 'solid' ? raw.kind : 'gradient';
+  const blur =
+    typeof raw.blur === 'number' && Number.isFinite(raw.blur) && raw.blur > 0
+      ? intIn(raw.blur, 1, 4, 1)
+      : undefined;
+  if (!colors && !wallpaper && !blur) return null;
+  const kind =
+    raw.kind === 'wallpaper' || raw.kind === 'solid' || raw.kind === 'blur'
+      ? raw.kind
+      : blur
+        ? 'blur'
+        : 'gradient';
   return {
     label: typeof raw.label === 'string' ? raw.label.slice(0, 24) : '背景',
     kind,
     colors,
     wallpaper,
+    blur,
     padding: intIn(raw.padding, 0, 200, 48),
     radius: intIn(raw.radius, 0, 80, 12),
     outerRadius: intIn(raw.outerRadius, 0, 120, 22),
@@ -177,6 +198,7 @@ export function styleOf(recipe: BgRecipe): BgStyle {
   return {
     colors: recipe.colors,
     wallpaper: recipe.wallpaper,
+    blur: recipe.blur,
     padding: recipe.padding,
     radius: recipe.radius,
     outerRadius: recipe.outerRadius,
@@ -190,6 +212,7 @@ export function recipeOf(style: BgStyle, label: string, kind: BgKind): BgRecipe 
     kind,
     colors: style.colors,
     wallpaper: style.wallpaper,
+    blur: style.blur,
     padding: style.padding,
     radius: style.radius,
     outerRadius: style.outerRadius ?? Math.max(16, style.radius + 10),
@@ -197,13 +220,15 @@ export function recipeOf(style: BgStyle, label: string, kind: BgKind): BgRecipe 
   };
 }
 
-/** 同一外观(底色/壁纸)视为同一条记录,参数以最新一次为准 */
+/** 同一外观(底色/壁纸/模糊档位)视为同一条记录,参数以最新一次为准 */
 export function sameLook(a: BgRecipe, b: BgRecipe): boolean {
+  if (a.blur || b.blur) return a.blur === b.blur;
   if (a.wallpaper || b.wallpaper) return a.wallpaper === b.wallpaper;
   return !!a.colors && !!b.colors && a.colors[0] === b.colors[0] && a.colors[1] === b.colors[1];
 }
 
 export function kindOfStyle(style: BgStyle): BgKind {
+  if (style.blur) return 'blur';
   if (style.wallpaper) return 'wallpaper';
   return style.colors && style.colors[0] === style.colors[1] ? 'solid' : 'gradient';
 }

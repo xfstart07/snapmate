@@ -333,6 +333,8 @@ function drawEffect(
   img: unknown,
   f: number,
   doc: Doc,
+  offsetX: number,
+  offsetY: number,
 ): void {
   const r = regionOf(s);
   if (!r || r.width < 2 || r.height < 2) return;
@@ -366,7 +368,18 @@ function drawEffect(
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(img, r.x * f, r.y * f, r.width * f, r.height * f, r.x, r.y, smallW, smallH);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(ctx.canvas, r.x, r.y, smallW, smallH, r.x, r.y, r.width, r.height);
+    // ctx.canvas 的源坐标是设备像素:要补上留白/裁剪偏移,否则背景开启时马赛克会取样到别处
+    ctx.drawImage(
+      ctx.canvas,
+      r.x + offsetX,
+      r.y + offsetY,
+      smallW,
+      smallH,
+      r.x,
+      r.y,
+      r.width,
+      r.height,
+    );
   }
   ctx.restore();
 }
@@ -446,10 +459,18 @@ export function paintWallpaper(ctx: Ctx2D, def: WallpaperDef, w: number, h: numb
   }
 }
 
-/** 背景衬底:渐变/壁纸圆角矩形 + 投影 */
-function drawBackdrop(ctx: Ctx2D, bg: BgStyle, w: number, h: number): void {
+/** 背景衬底:模糊底图 / 壁纸 / 渐变圆角矩形 + 投影 */
+function drawBackdrop(
+  ctx: Ctx2D,
+  bg: BgStyle,
+  w: number,
+  h: number,
+  img: unknown,
+  doc: Doc,
+): void {
   const wallpaper = bg.wallpaper ? WALLPAPERS[bg.wallpaper] : undefined;
-  if (!bg.colors && !wallpaper) return;
+  const blur = Math.max(0, bg.blur ?? 0);
+  if (!bg.colors && !wallpaper && !blur) return;
   const radius = Math.max(0, bg.outerRadius ?? Math.max(16, bg.radius + 10));
 
   // 投影先按外框形状铺一层底色,再由裁剪区内的渐变/壁纸盖住
@@ -469,7 +490,34 @@ function drawBackdrop(ctx: Ctx2D, bg: BgStyle, w: number, h: number): void {
   ctx.beginPath();
   ctx.roundRect(0, 0, w, h, radius);
   ctx.clip();
-  if (wallpaper) {
+  if (blur > 0 && img) {
+    // 底图按 cover 铺满衬底,多画一圈,模糊后边缘不会透明
+    const crop = doc.crop;
+    const sw = crop ? crop.width : doc.size.width;
+    const sh = crop ? crop.height : doc.size.height;
+    const f = imageScale(img, doc.size);
+    const blurPx = Math.max(8, Math.round((Math.max(w, h) / 60) * blur));
+    const m = blurPx * 2;
+    const scale = Math.max(w / sw, h / sh);
+    const dw = sw * scale;
+    const dh = sh * scale;
+    ctx.filter = `blur(${blurPx}px)`;
+    ctx.drawImage(
+      img,
+      (crop?.x ?? 0) * f,
+      (crop?.y ?? 0) * f,
+      sw * f,
+      sh * f,
+      (w - dw) / 2 - m,
+      (h - dh) / 2 - m,
+      dw + m * 2,
+      dh + m * 2,
+    );
+    ctx.filter = 'none';
+    // 轻压暗:模糊底图不抢前景的对比度
+    ctx.fillStyle = 'rgba(10, 12, 18, 0.12)';
+    ctx.fillRect(0, 0, w, h);
+  } else if (wallpaper) {
     paintWallpaper(ctx, wallpaper, w, h);
   } else if (bg.colors) {
     if (bg.colors[0] === bg.colors[1]) {
@@ -530,7 +578,7 @@ export function renderDoc(
   ctx.globalCompositeOperation = 'source-over';
   ctx.filter = 'none';
 
-  if (bg) drawBackdrop(ctx, bg, baseW + pad * 2, baseH + pad * 2);
+  if (bg) drawBackdrop(ctx, bg, baseW + pad * 2, baseH + pad * 2, img, doc);
 
   ctx.save();
   ctx.translate(pad, pad);
@@ -560,8 +608,12 @@ export function renderDoc(
   // 进入图像坐标系(形状/效果一律用原始图像坐标)
   if (crop) ctx.translate(-crop.x, -crop.y);
 
+  const offsetX = pad - (crop?.x ?? 0);
+  const offsetY = pad - (crop?.y ?? 0);
   for (const s of doc.shapes) {
-    if (s.kind === 'blur' || s.kind === 'pixelate') drawEffect(ctx, s, img, f, doc);
+    if (s.kind === 'blur' || s.kind === 'pixelate') {
+      drawEffect(ctx, s, img, f, doc, offsetX, offsetY);
+    }
   }
   const spots = doc.shapes.filter((s) => s.kind === 'spotlight');
   if (spots.length > 0) {
@@ -569,8 +621,6 @@ export function renderDoc(
     drawSpotlight(ctx, spots, view);
   }
 
-  const offsetX = pad - (crop?.x ?? 0);
-  const offsetY = pad - (crop?.y ?? 0);
   for (const s of doc.shapes) {
     if (!isEffect(s)) drawShape(ctx, s, { offsetX, offsetY });
   }

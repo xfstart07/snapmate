@@ -27,6 +27,7 @@ export interface IpcDeps {
   ocr: OcrService;
   settings: SettingsStore;
   showInEditor: (path: string) => void;
+  finishEditor: (png: Uint8Array) => Promise<void>;
   openHistory: () => void;
   capture: (mode: CaptureMode) => void;
   stopRecording: () => Promise<RecordingResult>;
@@ -71,7 +72,8 @@ export function searchHistory(history: HistoryStore, ocr: OcrService, q: string)
 }
 
 export function registerIpc(deps: IpcDeps): void {
-  const { history, pins, ocr, settings, showInEditor, openHistory, capture, stopRecording } = deps;
+  const { history, pins, ocr, settings, showInEditor, finishEditor, openHistory, capture, stopRecording } =
+    deps;
 
   ipcMain.handle('app:info', (): AppInfo => ({
     name: app.getName(),
@@ -93,6 +95,8 @@ export function registerIpc(deps: IpcDeps): void {
     await writeFile(tmp, png);
     return saveFileAs(BrowserWindow.fromWebContents(event.sender), tmp);
   });
+
+  ipcMain.handle('editor:finish', (_e, png: Uint8Array): Promise<void> => finishEditor(png));
 
   ipcMain.on('history:open', () => openHistory());
   ipcMain.on('capture:start', (_e, mode: unknown) => {

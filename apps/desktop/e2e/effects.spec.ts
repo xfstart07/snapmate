@@ -7,6 +7,7 @@ import {
   editorHook,
   editorPage,
   editorWithRegionCapture,
+  expectClipboardPng,
 } from './harness';
 
 test('修饰:模糊 / 像素化 / 聚光灯落进文档模型', async ({ app }) => {
@@ -116,6 +117,38 @@ test('背景:选预设 → 文档带衬底,画布按留白扩大;可撤销', asy
     before,
     { timeout: 5000 },
   );
+});
+
+test('背景:模糊预设 → 文档记录档位,导出可撤销', async ({ app }) => {
+  const editor = await editorWithRegionCapture(app);
+  const before = (await canvasSize(editor)).w;
+
+  await editor.click('#tb-bg');
+  await editor.click('#bg-tab-blur');
+  await expect(editor.locator('#bg-bl-2')).toBeVisible();
+  // 图块用当前截图做样张(不是纯色占位)
+  await expect(editor.locator('#bg-bl-2 canvas')).toBeVisible();
+  await editor.click('#bg-bl-2');
+
+  const bg = (await editorDoc(editor)).background!;
+  expect(bg.blur).toBe(2);
+  expect(bg.colors).toBeNull();
+  expect(bg.wallpaper).toBeUndefined();
+  await editor.waitForFunction(
+    (w) => (document.querySelector('#canvas') as HTMLCanvasElement).width > w,
+    before,
+    { timeout: 5000 },
+  );
+
+  // 最近记录里留着这条模糊外观,导出走同一条 renderDoc
+  await expect(editor.locator('#bg-recent-0')).toBeVisible();
+  await editor.keyboard.press('Escape');
+  await editorHook(editor, 'copy');
+  await expectClipboardPng(app);
+
+  // 撤销 → 背景移除
+  await editor.click('#tb-undo');
+  expect((await editorDoc(editor)).background).toBeNull();
 });
 
 test('背景面板:渐变/参数/保存与最近', async ({ app }) => {

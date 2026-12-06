@@ -52,6 +52,8 @@ export interface SnapmateBridge {
   exportSave(png: Uint8Array, source: CaptureSource): Promise<CaptureResult>;
   /** 导出:系统保存对话框;用户取消返回 null */
   exportSaveAs(png: Uint8Array): Promise<string | null>;
+  /** 完成编辑:复制成品并收起编辑器;从速览卡进来的会带着成品回到速览卡 */
+  finishEditor(png: Uint8Array): Promise<void>;
   /** 暂存渲染结果为临时文件;name 区分用途(默认 Quick Access 拖出,ocr 给识别读),同名反复覆盖 */
   stageFile(png: Uint8Array, name?: string): Promise<string>;
   /** 打开历史记录窗口;已开着就聚焦并刷新 */

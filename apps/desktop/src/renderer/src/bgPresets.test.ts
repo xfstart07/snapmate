@@ -88,6 +88,25 @@ describe('bgPresets', () => {
     expect(kindOfStyle({ ...styleOf(recipe), wallpaper: undefined })).toBe('gradient');
   });
 
+  it('模糊背景:记录可往返,档位钳制在 1~4', () => {
+    const blurRecipe = {
+      ...recipe,
+      kind: 'blur' as const,
+      colors: null,
+      wallpaper: undefined,
+      blur: 3,
+    };
+    expect(recipeOf(styleOf(blurRecipe), blurRecipe.label, 'blur')).toEqual(blurRecipe);
+    expect(kindOfStyle(styleOf(blurRecipe))).toBe('blur');
+
+    const parsed = parseBgLibrary(
+      JSON.stringify({ saved: [{ blur: 9 }, { blur: 0 }] }),
+    );
+    expect(parsed.saved).toHaveLength(1);
+    expect(parsed.saved[0].blur).toBe(4);
+    expect(parsed.saved[0].kind).toBe('blur');
+  });
+
   it('sameLook 只比较外观,参数变化仍算同一条', () => {
     expect(sameLook(recipe, { ...recipe, padding: 90 })).toBe(true);
     expect(
@@ -99,5 +118,8 @@ describe('bgPresets', () => {
         { ...recipe, wallpaper: undefined, colors: ['#fff', '#fff'], radius: 30 },
       ),
     ).toBe(true);
+    const blur2 = { ...recipe, kind: 'blur' as const, colors: null, wallpaper: undefined, blur: 2 };
+    expect(sameLook(blur2, { ...blur2, padding: 90 })).toBe(true);
+    expect(sameLook(blur2, { ...blur2, blur: 3 })).toBe(false);
   });
 });

@@ -22,6 +22,8 @@ export interface BgStyle {
   colors: [string, string] | null;
   /** 内置壁纸 id(见 WALLPAPERS);有值时覆盖 colors 的绘制 */
   wallpaper?: string;
+  /** 模糊背景强度 1~4:把底图放大铺满衬底再模糊;优先于 colors/wallpaper */
+  blur?: number;
   /** 图像四周留白(文档单位) */
   padding: number;
   /** 图像圆角 */

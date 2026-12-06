@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  canvasDrag,
   editorDoc,
   editorPage,
   expect,
@@ -324,6 +325,27 @@ test('afterCapture:editor → 截图直接进编辑器,HUD 不出现', async ({ 
   await waitForEditorDoc(editor);
   expect(await hook(app, 'hudVisible')).toBe(false);
   expect(await hook(app, 'hudState')).toBe('hidden');
+});
+
+test('完成:从速览卡进编辑器,完成后带着成品回到速览卡', async ({ app }) => {
+  const editor = await editorPage(app);
+  await useEditorDelivery(app);
+  await skipWithoutScreenAccess(app);
+  await hook(app, 'setSettings', { afterCapture: 'hud' });
+
+  await startRegion(app);
+  await waitForHud(app);
+  await hook(app, 'hudAction', 'edit');
+  await waitForEditorDoc(editor);
+
+  // 标注一笔再完成:编辑器收起,速览卡带着成品重新出现
+  await editor.click('#tb-rect');
+  await canvasDrag(editor, 0.2, 0.2, 0.5, 0.5);
+  await editor.click('#act-done');
+
+  await expect.poll(() => editor.isClosed()).toBe(true);
+  await expect.poll(() => hook(app, 'hudVisible'), { timeout: 12000 }).toBe(true);
+  await expectClipboardPng(app);
 });
 
 test('设置窗口里的「截图后」切换后立刻影响下一次截图', async ({ app }) => {

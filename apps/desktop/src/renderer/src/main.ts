@@ -106,7 +106,7 @@ const TOOLS: Array<{ id: Tool; icon: IconName; tip: string; key: string }> = [
   { id: 'counter', icon: 'counter', tip: '计数器', key: 'C' },
   { id: 'magnifier', icon: 'magnifier', tip: '放大镜', key: 'M' },
   { id: 'blur', icon: 'blur', tip: '模糊', key: 'B' },
-  { id: 'pixelate', icon: 'pixelate', tip: '像素化', key: 'I' },
+  { id: 'pixelate', icon: 'pixelate', tip: '打码', key: 'I' },
   { id: 'spotlight', icon: 'spotlight', tip: '聚光灯', key: 'S' },
 ];
 
@@ -381,6 +381,7 @@ function buildToolbar(): void {
   buildZoomControl();
   el.actions.innerHTML = '';
   el.actions.appendChild(dragHandle());
+  el.actions.appendChild(sep());
   el.actions.appendChild(actButton('copy', '复制', () => void doCopy(), 'act-copy', '复制 PNG  ⌘C'));
   el.actions.appendChild(actButton('pin', '贴图', () => void doPin(), 'act-pin', '钉在屏幕最前  ⌘P'));
   // 分享默认关闭:入口先占位,真正的云端配置在 M-82 接入
@@ -393,6 +394,7 @@ function buildToolbar(): void {
   );
   share.disabled = true;
   el.actions.appendChild(share);
+  el.actions.appendChild(sep());
   const save = actButton('save', '保存', () => void doSave(), 'act-save', '保存为文件  ⌘S');
   el.actions.appendChild(save);
   const done = actButton('check', '完成', () => void doDone(), 'act-done', '复制并关闭  ⌘⏎');
@@ -478,7 +480,14 @@ async function warmStaged(): Promise<void> {
 }
 
 function dragHandle(): HTMLButtonElement {
-  const b = actButton('drag', '拖出', () => undefined, 'act-drag', '按住拖到其他应用');
+  // 拖出是"拿着图"的工具,不是普通动作按钮:图标化并单独分组
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'tb tip-up';
+  b.id = 'act-drag';
+  b.dataset.tip = '按住拖到其他应用';
+  b.setAttribute('aria-label', '拖出到其他应用');
+  b.innerHTML = iconSvg('drag');
   b.draggable = true;
   b.addEventListener('dragstart', (e) => {
     e.preventDefault(); // HTML5 拖拽换成系统原生文件拖拽
@@ -627,6 +636,19 @@ function buildZoomControl(): void {
   zoomLabel = label;
 }
 
+/**
+ * 上下 chrome 固定占位:画布只使用剩余区域,工具条/属性条/动作区不再压住截图。
+ * 属性条高度会随工具变化(文字属性两行),这里按实际高度让画布让位。
+ */
+function syncStageInsets(): void {
+  if (!store || bgOpen) return;
+  const chrome = el.toolOptions.hidden ? el.toolbar : el.toolOptions;
+  // 用布局尺寸而不是 getBoundingClientRect:面板入场动画的 scale 会把 rect 测小
+  const top = chrome.offsetTop + chrome.offsetHeight;
+  document.documentElement.style.setProperty('--stage-top', `${Math.ceil(top + 12)}px`);
+  applyZoom();
+}
+
 type OptionKind =
   | 'color'
   | 'width'
@@ -750,7 +772,7 @@ function fontIdOf(stack: string | undefined): FontId {
   return FONT_CHOICES.find((face) => face.stack === stack)?.id ?? FONT_CHOICES[0].id;
 }
 
-function buildTextOptions(target?: Shape): HTMLDivElement {
+function buildTextOptions(target?: Shape, compact = false): HTMLDivElement {
   const wrap = document.createElement('div');
   wrap.className = 'opt-group';
   wrap.append(optionLabel('字体'));
@@ -796,50 +818,53 @@ function buildTextOptions(target?: Shape): HTMLDivElement {
     ),
   );
 
-  wrap.append(optionLabel('背景'));
-  const bg = document.createElement('select');
-  bg.className = 'opt-select';
-  bg.id = 'opt-text-bg';
-  for (const item of TEXT_BACKGROUNDS) {
-    const option = document.createElement('option');
-    option.value = item.id;
-    option.textContent = item.label;
-    bg.appendChild(option);
-  }
-  const currentBg = target ? target.backgroundColor : settings.text.backgroundColor;
-  bg.value = TEXT_BACKGROUNDS.find((item) => item.color === currentBg)?.id ?? 'none';
-  bg.addEventListener('change', () => {
-    const choice = TEXT_BACKGROUNDS.find((item) => item.id === bg.value);
-    if (!choice) return;
-    if (target) {
-      commitSelectedPatch({ backgroundColor: choice.color ?? undefined });
-      return;
+  // 选中态属性条保持单行:背景/圆角在放置文字前设定,避免选中文字时把画布顶下去
+  if (!compact) {
+    wrap.append(optionLabel('背景'));
+    const bg = document.createElement('select');
+    bg.className = 'opt-select';
+    bg.id = 'opt-text-bg';
+    for (const item of TEXT_BACKGROUNDS) {
+      const option = document.createElement('option');
+      option.value = item.id;
+      option.textContent = item.label;
+      bg.appendChild(option);
     }
-    settings.text.backgroundColor = choice.color;
-    persistSettings();
-    requestRender();
-  });
-  wrap.appendChild(bg);
+    const currentBg = target ? target.backgroundColor : settings.text.backgroundColor;
+    bg.value = TEXT_BACKGROUNDS.find((item) => item.color === currentBg)?.id ?? 'none';
+    bg.addEventListener('change', () => {
+      const choice = TEXT_BACKGROUNDS.find((item) => item.id === bg.value);
+      if (!choice) return;
+      if (target) {
+        commitSelectedPatch({ backgroundColor: choice.color ?? undefined });
+        return;
+      }
+      settings.text.backgroundColor = choice.color;
+      persistSettings();
+      requestRender();
+    });
+    wrap.appendChild(bg);
 
-  wrap.append(optionLabel('圆角'));
-  wrap.appendChild(
-    buildSizeRange(
-      'opt-text-radius',
-      target ? (target.cornerRadius ?? DEFAULT_TEXT_RADIUS) : settings.text.cornerRadius,
-      (value) => {
-        if (target) {
-          previewSelected({ cornerRadius: value });
-          return;
-        }
-        settings.text.cornerRadius = value;
-        persistSettings();
-      },
-      0,
-      MAX_TEXT_RADIUS,
-      String,
-      target ? (value) => commitSelectedPatch({ cornerRadius: value }) : undefined,
-    ),
-  );
+    wrap.append(optionLabel('圆角'));
+    wrap.appendChild(
+      buildSizeRange(
+        'opt-text-radius',
+        target ? (target.cornerRadius ?? DEFAULT_TEXT_RADIUS) : settings.text.cornerRadius,
+        (value) => {
+          if (target) {
+            previewSelected({ cornerRadius: value });
+            return;
+          }
+          settings.text.cornerRadius = value;
+          persistSettings();
+        },
+        0,
+        MAX_TEXT_RADIUS,
+        String,
+        target ? (value) => commitSelectedPatch({ cornerRadius: value }) : undefined,
+      ),
+    );
+  }
   return wrap;
 }
 
@@ -1105,7 +1130,7 @@ const KIND_LABELS: Partial<Record<ShapeKind, string>> = {
   magnifier: '放大镜',
   spotlight: '聚光灯',
   blur: '模糊',
-  pixelate: '像素化',
+  pixelate: '打码',
 };
 
 function selectedShape(): Shape | null {
@@ -1180,16 +1205,20 @@ function buildSelectionOptions(): HTMLDivElement {
   label.textContent = KIND_LABELS[shape.kind] ?? '对象';
   row.appendChild(label);
 
-  // 选中即改:属性条写回对象本身,工具默认值保持不动
+  // 选中即改:属性条写回对象本身,工具默认值保持不动。
+  // 所有类型都保持单行高度,选中不同对象时画布不会上下跳。
   if ((SHAPE_TOOLS as readonly string[]).includes(shape.kind)) {
     row.append(buildColorOptions(shape), buildWidthOptions(shape));
+  } else if (shape.kind === 'text') {
+    // 文字选中态只放最常用的字体/字号/颜色 + 层级
+    row.append(buildTextOptions(shape, true), buildColorOptions(shape));
   } else if (shape.kind === 'counter') {
     row.append(buildCounterOptions(shape), buildColorOptions(shape));
   } else if (shape.kind === 'magnifier') {
     row.append(buildMagnifierOptions(shape));
   } else if (shape.kind === 'spotlight') {
     row.append(buildSpotlightOptions(shape));
-  } else if (shape.kind !== 'text') {
+  } else {
     row.append(buildEffectOptions(shape));
   }
 
@@ -1209,6 +1238,7 @@ function buildSelectionOptions(): HTMLDivElement {
     button.addEventListener('click', () => moveSelectedLayer(to));
     actions.appendChild(button);
   }
+  row.appendChild(actions);
 
   const remove = document.createElement('button');
   remove.type = 'button';
@@ -1218,19 +1248,9 @@ function buildSelectionOptions(): HTMLDivElement {
   remove.setAttribute('aria-label', '删除选中对象');
   remove.innerHTML = iconSvg('trash');
   remove.addEventListener('click', () => deleteSelected());
+  row.appendChild(remove);
 
-  if (shape.kind === 'text') {
-    // 文字样式控件多,单独一行;颜色与层级/删除放第二行,避免属性条超出窗口
-    row.append(buildTextOptions(shape));
-    bar.appendChild(row);
-    const styleRow = document.createElement('div');
-    styleRow.className = 'opt-group';
-    styleRow.append(buildColorOptions(shape), actions, remove);
-    bar.appendChild(styleRow);
-  } else {
-    row.append(actions, remove);
-    bar.appendChild(row);
-  }
+  bar.appendChild(row);
   return bar;
 }
 
@@ -1253,6 +1273,7 @@ function buildToolOptions(): void {
     el.toolOptions.classList.add('swap');
   }
   lastOptionsTool = tool;
+  syncStageInsets();
 }
 
 function updateUiState(): void {
@@ -1355,6 +1376,7 @@ function applyBgPreset(p: BgPreset): void {
       ...base,
       colors: p.colors,
       wallpaper: p.wallpaper,
+      blur: p.blur,
       padding: bgLibrary.autoBalance ? autoPadding() : base.padding,
     },
     p.label,
@@ -1387,12 +1409,44 @@ function commitBgDraft(): void {
   applyBgStyle(bgDraft, bgLabel, kindOfStyle(bgDraft));
 }
 
-function bgLook(colors: [string, string] | null, wallpaper?: string): string {
+function bgLook(colors: [string, string] | null, wallpaper?: string, blur?: number): string {
+  if (blur) return `b:${blur}`;
   if (wallpaper) return `w:${wallpaper}`;
   return colors ? `c:${colors[0]}|${colors[1]}` : '';
 }
 
-function paintSwatch(node: HTMLElement, colors: [string, string] | null, wallpaper?: string): void {
+function paintSwatch(
+  node: HTMLElement,
+  colors: [string, string] | null,
+  wallpaper?: string,
+  blur?: number,
+): void {
+  if (blur) {
+    // 模糊预设用当前截图做样张:用户看到的就是自己的图糊掉的样子
+    const img = store ? (resolveImage(store.doc.imageKey) as HTMLImageElement | undefined) : null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 112;
+    canvas.height = 76;
+    const ctx = canvas.getContext('2d');
+    if (ctx && img && img.naturalWidth > 0) {
+      const scale = Math.max(canvas.width / img.naturalWidth, canvas.height / img.naturalHeight);
+      const w = img.naturalWidth * scale;
+      const h = img.naturalHeight * scale;
+      ctx.filter = `blur(${2 + blur * 2.5}px)`;
+      ctx.drawImage(img, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+      ctx.filter = 'none';
+      ctx.fillStyle = 'rgba(10, 12, 18, 0.12)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    } else if (ctx) {
+      const g = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+      g.addColorStop(0, '#5b6b8c');
+      g.addColorStop(1, '#2b3244');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    node.appendChild(canvas);
+    return;
+  }
   const def = wallpaper ? WALLPAPERS[wallpaper] : undefined;
   if (def) {
     const canvas = document.createElement('canvas');
@@ -1415,6 +1469,7 @@ function toggleBgPanel(): void {
   el.bgPanel.hidden = !bgOpen;
   if (bgOpen) syncBgPanel();
   updateUiState();
+  syncStageInsets();
 }
 
 function bgSection(text: string, trailing?: HTMLElement): HTMLDivElement {
@@ -1474,8 +1529,8 @@ function bgChip(recipe: BgRecipe, id: string): HTMLButtonElement {
   chip.className = 'bg-chip';
   chip.id = id;
   chip.dataset.tip = recipe.label;
-  chip.dataset.look = bgLook(recipe.colors, recipe.wallpaper);
-  paintSwatch(chip, recipe.colors, recipe.wallpaper);
+  chip.dataset.look = bgLook(recipe.colors, recipe.wallpaper, recipe.blur);
+  paintSwatch(chip, recipe.colors, recipe.wallpaper, recipe.blur);
   chip.addEventListener('click', () => applyBgRecipe(recipe));
   return chip;
 }
@@ -1490,9 +1545,9 @@ function renderBgGrid(): void {
     cell.className = 'bg-cell';
     cell.id = `bg-${p.id}`;
     cell.dataset.tip = p.label;
-    cell.dataset.look = bgLook(p.colors, p.wallpaper);
+    cell.dataset.look = bgLook(p.colors, p.wallpaper, p.blur);
     cell.setAttribute('aria-label', p.label);
-    paintSwatch(cell, p.colors, p.wallpaper);
+    paintSwatch(cell, p.colors, p.wallpaper, p.blur);
     cell.addEventListener('click', () => applyBgPreset(p));
     grid.appendChild(cell);
   }
@@ -1537,7 +1592,7 @@ function renderBgStrips(): void {
 
 function syncBgActive(): void {
   const bg = currentBg();
-  const look = bg ? bgLook(bg.colors, bg.wallpaper) : '';
+  const look = bg ? bgLook(bg.colors, bg.wallpaper, bg.blur) : '';
   for (const chip of el.bgPanel.querySelectorAll<HTMLElement>('.bg-cell, .bg-chip')) {
     chip.classList.toggle('active', look !== '' && chip.dataset.look === look);
   }
@@ -1546,7 +1601,7 @@ function syncBgActive(): void {
 function syncBgPanel(): void {
   if (!bgOpen) return;
   const bg = currentBg();
-  for (const kind of ['gradient', 'wallpaper', 'solid'] as const) {
+  for (const kind of ['gradient', 'wallpaper', 'blur', 'solid'] as const) {
     $<HTMLButtonElement>(`#bg-tab-${kind}`).classList.toggle('active', bgKind === kind);
   }
   renderBgGrid();
@@ -1598,6 +1653,7 @@ function buildBgPanel(): void {
   for (const [kind, label] of [
     ['gradient', '渐变'],
     ['wallpaper', '壁纸'],
+    ['blur', '模糊'],
     ['solid', '纯色'],
   ] as const) {
     const button = document.createElement('button');
@@ -1734,6 +1790,10 @@ async function loadIntoEditor(path: string): Promise<void> {
 }
 
 /* ---------- 指针 → 图像坐标 ---------- */
+window.addEventListener('resize', () => {
+  syncStageInsets();
+});
+
 function imagePos(e: PointerEvent | MouseEvent): { x: number; y: number } {
   const rect = el.canvas.getBoundingClientRect();
   const fx = el.canvas.width / rect.width;
@@ -1745,6 +1805,20 @@ function imagePos(e: PointerEvent | MouseEvent): { x: number; y: number } {
     x: (e.clientX - rect.left) * fx + (crop?.x ?? 0) - pad,
     y: (e.clientY - rect.top) * fy + (crop?.y ?? 0) - pad,
   };
+}
+
+/** 画布显示比例:1 文档像素对应多少 CSS 像素 */
+function viewScale(): number {
+  const rect = el.canvas.getBoundingClientRect();
+  return el.canvas.width ? rect.width / el.canvas.width : 1;
+}
+
+/** 命中/拖动阈值都换算到屏幕像素;100% 与 400% 缩放下手感一致 */
+function hitTolerance(): number {
+  return 5 / viewScale();
+}
+function dragSlop(): number {
+  return 3 / viewScale();
 }
 
 function cssFromImage(x: number, y: number): { left: number; top: number } {
@@ -1836,8 +1910,9 @@ el.canvas.addEventListener('pointerdown', (e) => {
   const pos = imagePos(e);
   el.canvas.setPointerCapture(e.pointerId);
   dragging = true;
+  document.body.classList.add('canvas-drag');
   if (tool === 'select') {
-    const hit = hitTest(store.doc, pos);
+    const hit = hitTest(store.doc, pos, hitTolerance());
     selectedId = hit;
     const origin = hit ? store.doc.shapes.find((s) => s.id === hit) : undefined;
     moving = hit && origin ? { id: hit, start: pos, origin } : null;
@@ -1871,28 +1946,44 @@ el.canvas.addEventListener('pointermove', (e) => {
   if (tool === 'select' && moving) {
     const dx = pos.x - moving.start.x;
     const dy = pos.y - moving.start.y;
-    moveDraft =
-      Math.hypot(dx, dy) > 2
-        ? {
-            ...moving.origin,
-            points: moving.origin.points.map((p) => ({ x: p.x + dx, y: p.y + dy })),
-          }
-        : null;
+    // 滞回:越过阈值后整段拖拽保持有效,指针回到起点附近也不会突然取消
+    if (moveDraft || Math.hypot(dx, dy) > dragSlop()) {
+      moveDraft = {
+        ...moving.origin,
+        points: moving.origin.points.map((p) => ({ x: p.x + dx, y: p.y + dy })),
+      };
+    }
   } else if (tool === 'crop' && cropDraft) {
     const anchor = { x: cropDraft.x, y: cropDraft.y };
     cropDraft = normalizeRect(anchor, pos);
   } else if (tool === 'counter' && draft?.kind === 'counter') {
     if (draft.points.length < 2) draft.points.push(pos);
     else draft.points[1] = pos;
+  } else if (tool === 'pencil' || tool === 'highlighter') {
+    // 手写/荧光笔用合并事件:一帧内的中间采样点都收进来,快速划动不会断成折线
+    const coalesced = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
+    const events: Array<PointerEvent | MouseEvent> = coalesced.length > 0 ? coalesced : [e];
+    const minStep = 0.75 / viewScale();
+    for (const ev of events) {
+      const p = imagePos(ev);
+      const last = draft?.points[draft.points.length - 1];
+      if (last && Math.hypot(p.x - last.x, p.y - last.y) < minStep) continue;
+      extendDraft(p);
+    }
   } else {
     extendDraft(pos);
   }
   requestRender();
 });
 
-el.canvas.addEventListener('pointerup', (e) => {
+/**
+ * pointerup 挂在 window 上:指针捕获偶尔会被系统释放(切窗/焦点变化),
+ * 只监听 canvas 会漏掉松手,形状就永远悬在草稿态。
+ */
+window.addEventListener('pointerup', (e) => {
   if (!dragging) return;
   dragging = false;
+  document.body.classList.remove('canvas-drag');
   const pos = imagePos(e);
   if (tool === 'select') {
     const source = moving;
@@ -1917,14 +2008,32 @@ el.canvas.addEventListener('pointerup', (e) => {
   finishDraft();
 });
 
+/** 系统手势/切换窗口打断拖拽:清掉草稿,别把半截形状留在画布上 */
+function cancelPointerGesture(): void {
+  if (!dragging) return;
+  dragging = false;
+  document.body.classList.remove('canvas-drag');
+  draft = null;
+  moveDraft = null;
+  moving = null;
+  if (cropDraft) {
+    cropDraft = null;
+    hideCropBar();
+  }
+  requestRender();
+}
+el.canvas.addEventListener('pointercancel', cancelPointerGesture);
+
 // 双击文字进入二次编辑;选中工具下才有"对象"的概念
 el.canvas.addEventListener('dblclick', (e) => {
   if (!store || tool !== 'select') return;
   const pos = imagePos(e);
-  const hit = hitTest(store.doc, pos);
+  const hit = hitTest(store.doc, pos, hitTolerance());
   const shape = hit ? store.doc.shapes.find((s) => s.id === hit) : undefined;
   if (shape?.kind === 'text') {
     selectedId = shape.id;
+    // 点击过程中属性条可能因第一次 pointerdown 的重建而变化,这里以最终选中的对象为准
+    buildToolOptions();
     openTextEntry(shape.points[0], shape);
     requestRender();
   }
@@ -1965,8 +2074,13 @@ el.textEntry.addEventListener('keydown', (e) => {
     closeTextEntry();
     if (!store) return;
     if (id) {
-      if (text) commit({ type: 'updateShape', id, patch: { text } });
-      else commit({ type: 'removeShape', id });
+      if (text) {
+        commit({ type: 'updateShape', id, patch: { text } });
+      } else {
+        commit({ type: 'removeShape', id });
+        selectedId = null;
+      }
+      if (tool === 'select') buildToolOptions();
       requestRender();
       return;
     }
@@ -2095,7 +2209,13 @@ async function doSave(): Promise<{ path: string }> {
   if (!store) return { path: '' };
   try {
     const path = await snap.exportSaveAs(await encodeDoc(store.doc));
-    if (path) toast(`已保存 ${path.split('/').pop()}`);
+    if (path) {
+      // 保存后把"文件在哪、还能做什么"说清楚;编辑器不关,继续编辑或点完成交付
+      toast(`已保存 ${path.split('/').pop()} · 可继续编辑`, {
+        label: '在访达中显示',
+        run: () => void snap.reveal(path),
+      });
+    }
     return { path: path ?? '' };
   } catch (err) {
     toast(`保存失败:${String(err)}`);
@@ -2103,12 +2223,11 @@ async function doSave(): Promise<{ path: string }> {
   }
 }
 
-/** 完成 = 复制最终画面并收起编辑器(CleanShot 的 Done) */
+/** 完成 = 复制最终画面并收起编辑器;从速览卡进来的会回到速览卡(CleanShot 的 Done) */
 async function doDone(): Promise<void> {
   if (!store) return;
   try {
-    await snap.exportCopy(await encodeDoc(store.doc));
-    window.close();
+    await snap.finishEditor(await encodeDoc(store.doc));
   } catch (err) {
     toast(`完成失败:${String(err)}`);
   }
@@ -2127,11 +2246,24 @@ async function doPin(): Promise<void> {
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
-function toast(msg: string): void {
-  el.toast.textContent = msg;
+function toast(msg: string, action?: { label: string; run: () => void }): void {
+  el.toast.innerHTML = '';
+  el.toast.appendChild(document.createTextNode(msg));
+  if (action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'toast-action';
+    button.textContent = action.label;
+    button.addEventListener('click', () => {
+      action.run();
+      el.toast.classList.remove('show');
+    });
+    el.toast.appendChild(button);
+  }
+  el.toast.classList.toggle('has-action', !!action);
   el.toast.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.toast.classList.remove('show'), 1600);
+  toastTimer = setTimeout(() => el.toast.classList.remove('show'), action ? 4200 : 1600);
 }
 
 /* ---------- 工具切换 / 快捷键 ---------- */

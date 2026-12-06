@@ -124,7 +124,7 @@
 - 原生助手的 `-target` 与安装包 `LSMinimumSystemVersion` 都从 electron-builder.cjs 的 `minimumSystemVersion` 读:助手按编译机的系统版本编出来时,低版本系统会直接拒绝启动。
 - 运行时依赖必须为空:electron-vite 已经把 `gifenc` / `@snapmate/*` 打进 `out/`,若写回 `dependencies`,electron-builder 会把它们的源码与测试原样塞进 asar。
 - **强制点**:`apps/desktop/src/main/resourcePath.ts`、`scripts/build-native.mjs`、`apps/desktop/electron-builder.cjs`、`apps/desktop/package.json`。
-- **证明**:`resourcePath.test.ts`(含源码守卫,突变验证过)、`e2e/packaged.spec.ts`(检查助手存在/可执行/minos、package.json 无 dependencies;`pnpm e2e:packaged` 62 条全绿)。真机:从 `open -a` 启动打包 .app,`lsappinfo` 报 `Foreground`,Dock tile 存在,AX 读到的菜单为 `SnapMate / 文件 / 编辑 / 窗口`。
+- **证明**:`resourcePath.test.ts`(含源码守卫,突变验证过)、`e2e/packaged.spec.ts`(检查助手存在/可执行/minos、package.json 无 dependencies;`pnpm e2e:packaged` 63 条全绿)。真机:从 `open -a` 启动打包 .app,`lsappinfo` 报 `Foreground`,Dock tile 存在,AX 读到的菜单为 `SnapMate / 文件 / 编辑 / 窗口`。
 
 ## 16. 项目范围:只做 macOS 应用,不发布 annotator npm 包
 

@@ -51,6 +51,7 @@ const rect = fc.record({
 
 const bgStyle = fc.record({
   colors: fc.option(fc.tuple(fc.constant('#101014'), fc.constant('#303040')), { nil: null }),
+  blur: fc.option(fc.integer({ min: 1, max: 4 }), { nil: undefined }),
   padding: fc.nat({ max: 200 }),
   radius: fc.nat({ max: 60 }),
   shadow: fc.boolean(),

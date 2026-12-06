@@ -25,14 +25,16 @@ const arrow = (id: string, color = '#ff3b30'): Shape => ({
 });
 
 /** 录制用 mock 上下文:记录方法调用序列,不真正画图 */
-function mockCtx(): Ctx2D & { calls: string[] } {
+function mockCtx(): Ctx2D & { calls: string[]; args: unknown[][] } {
   const calls: string[] = [];
-  const rec = (name: string) => (...args: unknown[]) => {
+  const args: unknown[][] = [];
+  const rec = (name: string) => (...a: unknown[]) => {
     calls.push(name);
-    void args;
+    args.push([name, ...a]);
   };
   return {
     calls,
+    args,
     canvas: { width: 100, height: 100 },
     drawImage: rec('drawImage'),
     beginPath: rec('beginPath'),
@@ -360,6 +362,29 @@ describe('M2:区域效果与背景', () => {
     expect(ctx.calls.slice(0, fillIdx).filter((c) => c === 'rect').length).toBe(3);
   });
 
+  it('像素化:背景留白/裁剪下从主画布采样时补偏移', () => {
+    const doc = createDoc('k', { width: 800, height: 600 });
+    doc.crop = { x: 100, y: 50, width: 400, height: 300 };
+    doc.background = { colors: ['#ffffff', '#ffffff'], padding: 20, radius: 10, shadow: false };
+    doc.shapes.push({
+      id: 'p1',
+      kind: 'pixelate',
+      points: [
+        { x: 150, y: 100 },
+        { x: 250, y: 180 },
+      ],
+    });
+    const ctx = mockCtx();
+    renderDoc(ctx, doc, () => ({ naturalWidth: 800, width: 800 }));
+
+    // 最后一次 drawImage 是从主画布采样马赛克;源坐标必须是 文档坐标 + pad - crop
+    const draws = ctx.args.filter(([name]) => name === 'drawImage');
+    const last = draws[draws.length - 1];
+    expect(last[1]).toBe(ctx.canvas); // 从主画布采样
+    expect(last[2]).toBe(150 + 20 - 100);
+    expect(last[3]).toBe(100 + 20 - 50);
+  });
+
   it('普通形状在 spotlight 之后绘制(z 序)', () => {
     const doc = createDoc('k', { width: 800, height: 600 });
     doc.shapes.push(region('s1', 'spotlight'), arrow('a1'));
@@ -391,5 +416,13 @@ describe('M2:区域效果与背景', () => {
     const ctx = mockCtx();
     renderDoc(ctx, doc, () => ({}));
     expect(ctx.calls.filter((c) => c === 'createRadialGradient').length).toBe(3);
+  });
+
+  it('模糊背景:底图 cover 铺满衬底,再画一次前景底图', () => {
+    const doc = createDoc('k', { width: 800, height: 600 });
+    doc.background = { colors: null, blur: 2, padding: 30, radius: 10, shadow: true };
+    const ctx = mockCtx();
+    renderDoc(ctx, doc, () => ({ naturalWidth: 800, width: 800 }));
+    expect(ctx.calls.filter((c) => c === 'drawImage').length).toBe(2);
   });
 });

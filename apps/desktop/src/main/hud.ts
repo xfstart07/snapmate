@@ -185,12 +185,13 @@ export class HudManager {
   /**
    * 展示一张截图。上一张还开着就先收起;cover 自己会替换残留面板,
    * 这里不能强制 uncover —— 选区进行中它会把选区的挡板一起拆掉(焦点被抢)。
+   * force:编辑器"完成"回到速览卡时用——即使用户设置了截图后直接进编辑器,也要回到 hub。
    */
-  async show(path: string, displayId: number): Promise<void> {
+  async show(path: string, displayId: number, opts?: { force?: boolean }): Promise<void> {
     if (this.state.kind !== 'hidden' || this.hidePromise) {
       await this.hide();
     }
-    if (this.settings.get().afterCapture !== 'hud') return;
+    if (!opts?.force && this.settings.get().afterCapture !== 'hud') return;
     const seq = ++this.showSeq;
 
     let thumb: { png: string; width: number; height: number };

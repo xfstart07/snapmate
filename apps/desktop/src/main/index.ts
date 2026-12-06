@@ -21,7 +21,7 @@ import {
   type ScrollAction,
 } from '@snapmate/shared';
 import { captureDir, captureDisplaysTo, captureTo } from './capture';
-import { copyFileToClipboard, saveFileAs } from './export';
+import { copyFileToClipboard, saveFileAs, writeClipboardPng } from './export';
 import { HistoryStore } from './history';
 import { HUD_THUMB_MAX, HudManager } from './hud';
 import { createHudSurface } from './hudWindow';
@@ -53,6 +53,8 @@ import {
 } from './windowCapture';
 
 let editorWindow: BrowserWindow | null = null;
+/** 这次编辑器是否由速览卡「标注」进入;完成时据此决定是否回到速览卡 */
+let editorFromHud = false;
 let historyWindow: BrowserWindow | null = null;
 let quitting = false;
 // 指针挡板只在 darwin 上有(非激活 NSPanel);首次选区时才拉起助手进程
@@ -187,7 +189,7 @@ const hud = new HudManager({
     pin: async (path) => {
       await pins.pin(path);
     },
-    edit: (path) => showInEditor(path),
+    edit: (path) => showInEditor(path, true),
     ocr: (path) => ocr.recognize(path),
     copyText: (text) => clipboard.writeText(text),
     settings: () => void openSettingsWindow(),
@@ -364,6 +366,7 @@ function createEditorWindow(): BrowserWindow {
   });
   win.on('closed', () => {
     if (editorWindow === win) editorWindow = null;
+    editorFromHud = false;
   });
   void win.loadFile(join(__dirname, '../renderer/index.html'));
   return win;
@@ -389,7 +392,8 @@ function openEditor(imagePath?: string): void {
   }
 }
 
-function showInEditor(path: string): void {
+function showInEditor(path: string, fromHud = false): void {
+  editorFromHud = fromHud;
   openEditor(path);
   notifyHistory(path);
 }
@@ -399,6 +403,31 @@ function notifyHistory(path: string): void {
   if (historyWindow && !historyWindow.isDestroyed()) {
     historyWindow.webContents.send('capture:image', path);
   }
+}
+
+/**
+ * 编辑器「完成」:成品进剪贴板并收起编辑器。
+ * 从速览卡进入的,把成品作为新缩略图回到速览卡(CleanShot 的 hub 语义);
+ * 直接进编辑器的,关掉就回桌面。
+ */
+async function finishEditor(png: Uint8Array): Promise<void> {
+  if (!(png instanceof Uint8Array)) return;
+  const win = editorWindow && !editorWindow.isDestroyed() ? editorWindow : null;
+  const display = win ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay();
+  const fromHud = editorFromHud;
+  editorFromHud = false;
+  let stagedPath: string | null = null;
+  try {
+    await writeClipboardPng(png);
+    if (fromHud) {
+      stagedPath = join(await captureDir(), `finished-${Date.now()}.png`);
+      await writeFile(stagedPath, png);
+    }
+  } catch (err) {
+    console.error('[snapmate] 完成导出失败:', err instanceof Error ? err.message : String(err));
+  }
+  win?.close();
+  if (fromHud && stagedPath) await hud.show(stagedPath, display.id, { force: true });
 }
 
 /**
@@ -695,6 +724,7 @@ app.whenReady().then(() => {
     ocr,
     settings,
     showInEditor,
+    finishEditor,
     openHistory,
     capture: (mode) => captureActions[mode](),
     stopRecording,

@@ -152,14 +152,24 @@
   color: var(--text);
 }
 
+/* 画布拖拽中不弹工具提示:指针捕获下 hover 仍会命中浮动条,提示会打扰操作 */
+body.canvas-drag [data-tip]:hover::after {
+  display: none;
+}
+
 /* ---------- 舞台与画布 ---------- */
+/* 上下 chrome 固定占位:画布只用剩余区域,工具条/属性条/动作区不遮挡截图 */
+:root {
+  --stage-top: 84px;
+  --stage-bottom: 76px;
+}
 #stage {
   position: fixed;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 18px;
+  padding: var(--stage-top) 18px var(--stage-bottom);
   background: var(--wallpaper);
 }
 #canvasWrap {
@@ -172,10 +182,13 @@
 }
 #canvasWrap.zoomed {
   overflow: auto;
+  /* 触控板惯性滚动保留原生手感;到边界不把滚动传给窗口 */
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 #canvas {
-  max-width: 100%;
-  max-height: calc(100vh - 36px);
+  max-width: calc(100vw - 36px);
+  max-height: calc(100vh - var(--stage-top) - var(--stage-bottom));
   display: block;
   border-radius: 8px;
   box-shadow:
@@ -459,6 +472,35 @@
   color: var(--danger);
 }
 
+/* 带下一步动作的 toast:保存后"在访达中显示"。浮在底栏上方,不挡拖出/完成 */
+#toast {
+  bottom: calc(var(--stage-bottom) + 10px);
+}
+#toast.has-action {
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+.toast-action {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.toast-action:hover {
+  text-decoration: underline;
+}
+.toast-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
 /* ---------- 底部动作区 ---------- */
 #zoom {
   position: fixed;
@@ -696,6 +738,13 @@
 }
 .bg-grid-wallpaper {
   grid-template-columns: repeat(3, 1fr);
+}
+/* 模糊底图的差别全在细节,给更大的图块 */
+.bg-grid-blur {
+  grid-template-columns: repeat(2, 1fr);
+}
+.bg-grid-blur .bg-cell {
+  height: 54px;
 }
 .bg-cell {
   position: relative;
