@@ -501,7 +501,8 @@ function drawBackdrop(
     const scale = Math.max(w / sw, h / sh);
     const dw = sw * scale;
     const dh = sh * scale;
-    ctx.filter = `blur(${blurPx}px)`;
+    // 模糊会压掉色彩:稍微提饱和,衬底才不像蒙了层灰
+    ctx.filter = `blur(${blurPx}px) saturate(1.35)`;
     ctx.drawImage(
       img,
       (crop?.x ?? 0) * f,
@@ -515,7 +516,7 @@ function drawBackdrop(
     );
     ctx.filter = 'none';
     // 轻压暗:模糊底图不抢前景的对比度
-    ctx.fillStyle = 'rgba(10, 12, 18, 0.12)';
+    ctx.fillStyle = 'rgba(10, 12, 18, 0.14)';
     ctx.fillRect(0, 0, w, h);
   } else if (wallpaper) {
     paintWallpaper(ctx, wallpaper, w, h);

@@ -19,6 +19,8 @@ declare global {
       /** OCR 面板当前状态;面板关着时为空串 */
       ocrState(): string;
       ocrStat(): string;
+      /** 视觉审计:当前文档的 base64 PNG */
+      renderPngBase64(): Promise<string>;
     };
   }
 }

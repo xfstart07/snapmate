@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   canvasDrag,
@@ -28,6 +28,37 @@ test('视觉审计:九个界面', async ({ app }) => {
   await skipWithoutScreenAccess(app);
   await editorWithRegionCapture(app);
 
+  await editor.click('#tb-bg');
+  await editor.click('#bg-tab-wallpaper');
+  await editor.click('#bg-aurora');
+  await shot(editor, 'background');
+
+  // M-91:六张背景样张(渐变/壁纸/模糊/纯色),本地留存做视觉对照
+  const sampleDir = join(out, 'bg-samples');
+  await mkdir(sampleDir, { recursive: true });
+  const samples: Array<[string, string, string]> = [
+    ['gradient', 'bg-g-4', '01-blue-purple.png'],
+    ['gradient', 'bg-g-13', '02-warm-orange.png'],
+    ['wallpaper', 'bg-aurora', '03-aurora.png'],
+    ['wallpaper', 'bg-candy', '04-candy.png'],
+    ['blur', 'bg-bl-2', '05-blur-standard.png'],
+    ['solid', 'bg-s-2', '06-solid-ink.png'],
+  ];
+  for (const [tab, id, file] of samples) {
+    await editor.click(`#bg-tab-${tab}`);
+    await editor.waitForSelector(`#${id}`);
+    await editor.click(`#${id}`);
+    const png = await editor.evaluate(() =>
+      (
+        window as unknown as { __snapmateEditor: { renderPngBase64(): Promise<string> } }
+      ).__snapmateEditor.renderPngBase64(),
+    );
+    await writeFile(join(sampleDir, file), Buffer.from(png, 'base64'));
+  }
+  // 样张拍完后恢复原图,后续截图不被背景干扰
+  await editor.click('#bg-reset');
+  await editor.keyboard.press('Escape');
+
   await editor.click('#tb-rect');
   await canvasDrag(editor, 0.2, 0.25, 0.55, 0.55);
   await shot(editor, 'editor');
@@ -45,12 +76,6 @@ test('视觉审计:九个界面', async ({ app }) => {
   await editor.keyboard.press('v');
   await canvasDrag(editor, 0.24, 0.74, 0.24, 0.74);
   await shot(editor, 'editor-text-selection');
-
-  await editor.click('#tb-bg');
-  await editor.click('#bg-tab-wallpaper');
-  await editor.click('#bg-aurora');
-  await shot(editor, 'background');
-  await editor.keyboard.press('Escape');
 
   await editor.click('#tb-ocr');
   await editor.waitForSelector('#ocrPanel:not([hidden])');

@@ -733,28 +733,38 @@ body.canvas-drag [data-tip]:hover::after {
 }
 .bg-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
 }
 .bg-grid-wallpaper {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
+}
+.bg-grid-wallpaper .bg-cell {
+  height: 62px;
 }
 /* 模糊底图的差别全在细节,给更大的图块 */
 .bg-grid-blur {
   grid-template-columns: repeat(2, 1fr);
 }
 .bg-grid-blur .bg-cell {
-  height: 54px;
+  height: 62px;
 }
 .bg-cell {
   position: relative;
-  height: 30px;
-  border-radius: 7px;
+  height: 44px;
+  border-radius: 9px;
   border: 1px solid rgba(24, 24, 40, 0.12);
   padding: 0;
   overflow: hidden;
   cursor: pointer;
   background: transparent;
+  transition:
+    transform 0.12s var(--ease-out),
+    box-shadow 0.12s ease;
+}
+.bg-cell:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(31, 35, 75, 0.14);
 }
 .bg-cell canvas,
 .bg-chip canvas {
@@ -786,9 +796,15 @@ body.canvas-drag [data-tip]:hover::after {
   min-height: 28px;
 }
 .bg-note {
+  display: block;
+  width: 100%;
+  padding: 7px 8px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
   font-size: 11px;
   color: var(--dim);
-  opacity: 0.75;
+  text-align: center;
+  opacity: 0.8;
 }
 .bg-chip {
   width: 46px;
@@ -920,6 +936,12 @@ body.canvas-drag [data-tip]:hover::after {
     transition: outline-color 0.12s ease;
   }
   .swatch:hover {
+    transform: none;
+  }
+  .bg-cell {
+    transition: none;
+  }
+  .bg-cell:hover {
     transform: none;
   }
 }

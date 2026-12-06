@@ -148,6 +148,8 @@ export interface EditorHook {
   ocrState(): string;
   /** OCR 面板上的统计文字(几行几字) */
   ocrStat(): string;
+  /** 当前文档的 base64 PNG(视觉审计导出样张用) */
+  renderPngBase64(): Promise<string>;
 }
 
 export type { ElectronApplication, Page };

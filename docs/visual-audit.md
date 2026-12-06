@@ -8,7 +8,7 @@
 pnpm --filter snapmate-desktop visual:audit
 ```
 
-产物:`docs/visual-audit/<YYYY-MM-DD>/` 下的 9 张 PNG(capture center / editor / editor-selection / editor-text-selection / background / OCR / HUD / history / Pin)。
+产物:`docs/visual-audit/<YYYY-MM-DD>/` 下的 9 张 PNG(capture center / editor / editor-selection / editor-text-selection / background / OCR / HUD / history / Pin),外加 `bg-samples/` 里 6 张"预设 → 导出"样张(渐变 ×2 / 壁纸 ×2 / 模糊 ×1 / 纯色 ×1)。
 需要屏幕已解锁并授予 SnapMate 屏幕录制权限,否则用例会显式跳过。
 
 ## 记录模板
@@ -46,7 +46,7 @@ pnpm --filter snapmate-desktop visual:audit
 
 - capture center:五种模式,缺定时/OCR,无尺寸输入、比例锁定与 retake
 - 编辑器:选择/层级/属性编辑、工具条分组、100% 缩放、Drag Me、Done/分享占位已落地;余下是工具条细节与动效打磨
-- 背景:功能齐,网格与样张对照未做
+- 背景:M-91 已完成。预设网格放大、模糊底图提饱和、空状态与 aria-pressed 齐备;样张见下节
 - HUD / 历史 / Pin / OCR:功能可用,视觉仍是 M-92 ~ M-94 重做前状态
 
 ## 2026-12-06 · 基线(Design System 2.0 落地当天)
@@ -58,9 +58,26 @@ pnpm --filter snapmate-desktop visual:audit
 | capture center | `capture-center.png` | 5 模式;无定时/OCR、尺寸输入、比例锁定、retake | — |
 | editor | `editor.png` | 工具条已分组;缩放/Done/分享占位已落地 | — |
 | editor-selection | `editor-selection.png` | 选择/层级/颜色线宽属性条已成形 | — |
-| editor-text-selection | `editor-text-selection.png` | 字体/字号/背景/圆角 + 颜色两行属性条 | — |
+| editor-text-selection | `editor-text-selection.png` | 选中文字时只留字体/字号/颜色/层级单行;背景与圆角在文字工具下编辑 | — |
 | background | `background.png` | 网格与样张对照未做;参数齐全 | — |
 | OCR | `ocr.png` | 面板待 M-94 重做 | — |
 | HUD | `hud.png` | 待 M-92 完成卡重做 | — |
 | history | `history.png` | 待 M-93 工作台重做 | — |
 | Pin | `pin.png` | 待 M-95 卡片/叠层重做 | — |
+
+## 2026-12-06 · M-91 背景工具
+
+- 面板:344px 宽;渐变 3 列 44px、壁纸/模糊 2 列 62px;hover 抬升 1px。选中项 2px 冷光 outline + `aria-pressed`;最近/保存为空时给虚线说明;没应用背景时"重置"禁用。
+- 背景按钮随面板开合进入 active/`aria-expanded`;用快捷键切工具时清掉工具条上残留的 focus 环,避免"两个工具同时激活"的错觉。
+- 样张不是截窗口,而是 `renderPngBase64()` 走真实导出路径(与保存/复制同一条 `renderDoc`)生成,见 `bg-samples/`:
+
+| 文件 | 预设 | 检查点 |
+|---|---|---|
+| `01-blue-purple.png` | 渐变 #4 | 渐变方向、衬底圆角与外投影 |
+| `02-warm-orange.png` | 渐变 #13 | 暖色边缘不糊、前景对比度 |
+| `03-aurora.png` | 壁纸 aurora | 深色壁纸下细边框与圆角 |
+| `04-candy.png` | 壁纸 candy | 高饱和壁纸不抢标注 |
+| `05-blur-standard.png` | 模糊 2 档 | 模糊衬底提饱和 1.35、13% 压暗,边缘无透明 |
+| `06-solid-ink.png` | 纯色 ink | 纯色衬底与阴影层次 |
+
+- 与 CleanShot 背景宣传图对照:圆角/外投影/边距滑杆/cover 模糊衬底一致;CleanShot 的"阴影强度"独立滑杆与窗口截图去背(SFX)未做,留待后续。

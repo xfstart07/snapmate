@@ -1307,6 +1307,10 @@ function updateUiState(): void {
   el.canvas.dataset.tool = tool;
   el.toolOptions.hidden =
     bgOpen || el.toolOptions.childElementCount === 0 || tool === 'crop' || !store;
+  // 背景面板是工具条的弹出层:开着的时候按钮本身要有激活/展开态
+  const bgB = $<HTMLButtonElement>('#tb-bg');
+  bgB.classList.toggle('active', bgOpen);
+  bgB.setAttribute('aria-expanded', String(bgOpen));
   syncBgActive();
 }
 
@@ -1594,7 +1598,9 @@ function syncBgActive(): void {
   const bg = currentBg();
   const look = bg ? bgLook(bg.colors, bg.wallpaper, bg.blur) : '';
   for (const chip of el.bgPanel.querySelectorAll<HTMLElement>('.bg-cell, .bg-chip')) {
-    chip.classList.toggle('active', look !== '' && chip.dataset.look === look);
+    const active = look !== '' && chip.dataset.look === look;
+    chip.classList.toggle('active', active);
+    chip.setAttribute('aria-pressed', String(active));
   }
 }
 
@@ -1625,6 +1631,7 @@ function syncBgPanel(): void {
   $<HTMLInputElement>('#bg-auto-balance').checked = bgLibrary.autoBalance;
   $<HTMLInputElement>('#bg-auto-frame').checked = bgLibrary.autoFrame;
   $<HTMLButtonElement>('#bg-save').disabled = !bg;
+  $<HTMLButtonElement>('#bg-reset').disabled = !bg;
 }
 
 function buildBgPanel(): void {
@@ -2393,7 +2400,12 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   const t = TOOL_KEYS[e.key.toLowerCase()];
-  if (t && !meta) setTool(t);
+  if (t && !meta) {
+    // 鼠标点过工具按钮后焦点还留在上面,再按快捷键会让它同时亮起 focus 环,像两个工具都激活
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && focused.closest('#toolbar')) focused.blur();
+    setTool(t);
+  }
 });
 
 /* ---------- 入口 ---------- */
@@ -2418,5 +2430,13 @@ if (isTest) {
     /** OCR 面板当前状态;面板关着时为空串 */
     ocrState: () => (el.ocrPanel.hidden ? '' : el.ocrPanel.dataset.state ?? ''),
     ocrStat: () => el.ocrStat.textContent ?? '',
+    /** 视觉审计:把当前文档渲染成 base64 PNG(不走保存对话框) */
+    renderPngBase64: async () => {
+      if (!store) return '';
+      const bytes = await encodeDoc(store.doc);
+      let binary = '';
+      for (const byte of bytes) binary += String.fromCharCode(byte);
+      return btoa(binary);
+    },
   };
 }
