@@ -26,6 +26,28 @@ test('视觉审计:九个界面', async ({ app }) => {
   await shot(editor, 'capture-center');
 
   await skipWithoutScreenAccess(app);
+
+  // 自拍倒计时:3 秒档,单独留一张窗(玻璃数字盘)
+  await hook(app, 'setSettings', { captureTimer: 3 });
+  await editor.click('.mode[data-mode="region"]');
+  const countdown = await pageWithUrl(app, '/renderer/countdown/');
+  await countdown.waitForSelector('#num');
+  await countdown.screenshot({ path: join(out, 'countdown.png') });
+  const timerOverlay = await pageWithUrl(app, '/renderer/overlay/');
+  await timerOverlay.waitForSelector('#bg');
+  await timerOverlay.keyboard.press('Escape').catch(() => {});
+  await expect
+    .poll(() =>
+      app.evaluate(({ BrowserWindow }) => {
+        const win = BrowserWindow.getAllWindows().find((w) =>
+          w.webContents.getURL().includes('/renderer/index.html'),
+        );
+        return win?.isVisible() ?? false;
+      }),
+    )
+    .toBe(true);
+  await hook(app, 'setSettings', { captureTimer: 0 });
+
   await editorWithRegionCapture(app);
 
   await editor.click('#tb-bg');

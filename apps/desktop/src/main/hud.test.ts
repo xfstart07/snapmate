@@ -95,7 +95,7 @@ function setup(options: { autoHideMs?: number; feedbackMs?: number } = {}) {
   const logs: string[] = [];
   const shortcuts = { bind: vi.fn(), unbind: vi.fn() };
   const settings: { value: Settings } = {
-    value: { afterCapture: 'hud', historyDays: 30 },
+    value: { afterCapture: 'hud', historyDays: 30, captureTimer: 0 },
   };
   const hud = new HudManager({
     settings: { get: () => ({ ...settings.value }) },
@@ -237,7 +237,7 @@ describe('HudManager 展示', () => {
 
   it('afterCapture 不是 hud 时不展示', async () => {
     const { hud, surface, settings } = setup();
-    settings.value = { afterCapture: 'editor', historyDays: 30 };
+    settings.value = { afterCapture: 'editor', historyDays: 30, captureTimer: 0 };
     await hud.show('/tmp/a.png', 7);
     expect(hud.visible).toBe(false);
     expect(surface.shows).toHaveLength(0);

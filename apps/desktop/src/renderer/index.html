@@ -14,8 +14,33 @@
       <div class="empty-inner">
         <div class="ghost"></div>
         <div class="empty-title">截取一块屏幕</div>
-        <div class="empty-sub">截图后可在这里标注,或先在速览窗口中复制、保存</div>
-        <div id="captureModes" class="mode-row" role="group" aria-label="截图方式"></div>
+        <div class="empty-sub">选一种方式开始 · 截图会自动复制到剪贴板</div>
+        <div id="commandCenter" class="command">
+          <section class="command-main">
+            <div id="captureModes" class="mode-row" role="group" aria-label="截图方式"></div>
+            <div id="captureOptions" class="capture-options" aria-label="截图选项">
+              <div class="opt-line">
+                <span class="opt-name">定时</span>
+                <div id="timerOptions" class="seg" role="radiogroup" aria-label="自拍定时"></div>
+              </div>
+              <div class="opt-line">
+                <span class="opt-name">截后去</span>
+                <div id="destOptions" class="seg" role="radiogroup" aria-label="截图后打开"></div>
+              </div>
+            </div>
+          </section>
+          <aside class="command-recent" aria-label="最近截图">
+            <div class="recent-head">
+              <span>最近截图</span>
+              <span class="recent-tools">
+                <button id="open-history" class="recent-all" type="button">全部</button>
+                <button id="open-settings" class="recent-gear" type="button" aria-label="打开设置"></button>
+              </span>
+            </div>
+            <div id="recentGrid" class="recent-grid"></div>
+          </aside>
+        </div>
+        <div class="empty-foot">⇧⌘A 区域 · ⇧⌘W 窗口 · ⇧⌘S 滚动 · ⇧⌘5 录制</div>
       </div>
     </div>
 

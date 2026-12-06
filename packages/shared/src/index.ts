@@ -6,8 +6,12 @@
 export const APP_NAME = 'SnapMate';
 
 /** 截图中心的入口;main 侧用同一张表验证 renderer 发来的字符串 */
-export const CAPTURE_MODES = ['region', 'window', 'scroll', 'fullscreen', 'recording'] as const;
+export const CAPTURE_MODES = ['region', 'window', 'scroll', 'fullscreen', 'recording', 'ocr'] as const;
 export type CaptureMode = (typeof CAPTURE_MODES)[number];
+
+/** 自拍延迟(秒);0 = 立即拍摄 */
+export const CAPTURE_TIMERS = [0, 3, 5, 10] as const;
+export type CaptureTimer = (typeof CAPTURE_TIMERS)[number];
 
 /** 截图来源 = 历史文件名前缀,文件即真相 */
 export type CaptureSource =
@@ -37,6 +41,8 @@ export interface Settings {
   afterCapture: 'hud' | 'editor';
   /** 历史保留天数;0 = 永久 */
   historyDays: number;
+  /** 自拍延迟:点下截图后倒计时几秒才真正拍 */
+  captureTimer: CaptureTimer;
 }
 
 /** main 暴露给 renderer 的桥(由 preload 通过 contextBridge 挂到 window.snapmate) */
@@ -46,6 +52,8 @@ export interface SnapmateBridge {
   readonly testMode: boolean;
   /** 主进程推来的新截图(如托盘/热键触发) */
   onImage(cb: (path: string) => void): () => void;
+  /** 这张截图打开后直接跑 OCR(「取字」模式) */
+  onOcrRequest(cb: () => void): () => void;
   /** 导出:复制 PNG 字节到剪贴板 */
   exportCopy(png: Uint8Array): Promise<void>;
   /** 导出:保存 PNG 字节到截图目录并进历史 */
@@ -58,6 +66,8 @@ export interface SnapmateBridge {
   stageFile(png: Uint8Array, name?: string): Promise<string>;
   /** 打开历史记录窗口;已开着就聚焦并刷新 */
   openHistory(): void;
+  /** 打开设置窗口;已开着就聚焦 */
+  openSettings(): void;
   /** 从截图中心发起一次截图;mode 由 main 侧白名单校验 */
   capture(mode: CaptureMode): void;
   /** 历史记录(最新的在前) */

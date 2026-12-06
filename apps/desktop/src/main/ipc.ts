@@ -29,6 +29,7 @@ export interface IpcDeps {
   showInEditor: (path: string) => void;
   finishEditor: (png: Uint8Array) => Promise<void>;
   openHistory: () => void;
+  openSettings: () => void;
   capture: (mode: CaptureMode) => void;
   stopRecording: () => Promise<RecordingResult>;
 }
@@ -72,7 +73,7 @@ export function searchHistory(history: HistoryStore, ocr: OcrService, q: string)
 }
 
 export function registerIpc(deps: IpcDeps): void {
-  const { history, pins, ocr, settings, showInEditor, finishEditor, openHistory, capture, stopRecording } =
+  const { history, pins, ocr, settings, showInEditor, finishEditor, openHistory, openSettings, capture, stopRecording } =
     deps;
 
   ipcMain.handle('app:info', (): AppInfo => ({
@@ -99,6 +100,7 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle('editor:finish', (_e, png: Uint8Array): Promise<void> => finishEditor(png));
 
   ipcMain.on('history:open', () => openHistory());
+  ipcMain.on('settings:open', () => openSettings());
   ipcMain.on('capture:start', (_e, mode: unknown) => {
     if (typeof mode === 'string' && (CAPTURE_MODES as readonly string[]).includes(mode)) {
       capture(mode as CaptureMode);

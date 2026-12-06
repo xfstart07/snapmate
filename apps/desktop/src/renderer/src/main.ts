@@ -19,7 +19,8 @@ import {
   type ShapeKind,
   type SpotlightBlend,
 } from '@snapmate/annotator';
-import type { CaptureMode, SnapmateBridge } from '@snapmate/shared';
+import type { CaptureMode, CaptureTimer, HistoryEntry, Settings, SnapmateBridge } from '@snapmate/shared';
+import { SOURCE_LABEL } from '@snapmate/shared';
 import { iconSvg, type IconName } from '../shared/icons';
 import {
   BG_LIBRARY_KEY,
@@ -125,9 +126,22 @@ const CAPTURE_MODE_ITEMS: Array<{
 }> = [
   { mode: 'region', label: '区域', icon: 'crop', key: '⇧⌘A' },
   { mode: 'window', label: '窗口', icon: 'window', key: '⇧⌘W' },
-  { mode: 'scroll', label: '滚动', icon: 'scrollCapture', key: '⇧⌘S' },
   { mode: 'fullscreen', label: '全屏', icon: 'monitor', key: '' },
+  { mode: 'scroll', label: '滚动', icon: 'scrollCapture', key: '⇧⌘S' },
   { mode: 'recording', label: '录制', icon: 'record', key: '⇧⌘5' },
+  { mode: 'ocr', label: '取字', icon: 'ocr', key: '' },
+];
+
+const TIMER_OPTIONS: ReadonlyArray<{ value: CaptureTimer; label: string }> = [
+  { value: 0, label: '关' },
+  { value: 3, label: '3 秒' },
+  { value: 5, label: '5 秒' },
+  { value: 10, label: '10 秒' },
+];
+
+const DEST_OPTIONS: ReadonlyArray<{ value: Settings['afterCapture']; label: string }> = [
+  { value: 'hud', label: '速览' },
+  { value: 'editor', label: '编辑器' },
 ];
 
 const $ = <T extends HTMLElement>(sel: string): T =>
@@ -351,6 +365,121 @@ function buildCaptureModes(): void {
   }
 }
 
+/**
+ * 分段控件:选中态只来自 main 的设置快照。
+ * Tab 只停在当前值上,左右方向键切换并立即提交(与设置页同一套漫游焦点)。
+ */
+function segment<T>(
+  root: HTMLElement,
+  options: ReadonlyArray<{ value: T; label: string }>,
+  onChoose: (value: T) => void,
+): { render(value: T): void } {
+  const buttons = options.map(({ value, label }) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('role', 'radio');
+    button.textContent = label;
+    button.addEventListener('click', () => onChoose(value));
+    root.appendChild(button);
+    return button;
+  });
+  let checked = -1;
+
+  function render(value: T): void {
+    checked = options.findIndex((option) => option.value === value);
+    for (const [index, button] of buttons.entries()) {
+      const on = index === checked;
+      button.setAttribute('aria-checked', String(on));
+      button.tabIndex = on || (checked === -1 && index === 0) ? 0 : -1;
+    }
+  }
+
+  root.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const from = checked === -1 ? 0 : checked;
+    const next = (from + (event.key === 'ArrowLeft' ? -1 : 1) + options.length) % options.length;
+    buttons[next].focus();
+    onChoose(options[next].value);
+  });
+
+  return { render };
+}
+
+let renderTimer: (value: CaptureTimer) => void = () => {};
+let renderDest: (value: Settings['afterCapture']) => void = () => {};
+
+function renderCaptureSettings(settings: Settings): void {
+  renderTimer(settings.captureTimer);
+  renderDest(settings.afterCapture);
+}
+
+async function updateCaptureSetting(patch: Partial<Settings>): Promise<void> {
+  try {
+    renderCaptureSettings(await snap.setSettings(patch));
+  } catch (err) {
+    console.error('[snapmate] 保存截图选项失败:', err);
+    toast('保存设置失败,请重试');
+  }
+}
+
+function buildCaptureOptions(): void {
+  renderTimer = segment<CaptureTimer>(
+    $<HTMLDivElement>('#timerOptions'),
+    TIMER_OPTIONS,
+    (captureTimer) => void updateCaptureSetting({ captureTimer }),
+  ).render;
+  renderDest = segment<Settings['afterCapture']>(
+    $<HTMLDivElement>('#destOptions'),
+    DEST_OPTIONS,
+    (afterCapture) => void updateCaptureSetting({ afterCapture }),
+  ).render;
+  snap.onSettingsChanged(renderCaptureSettings);
+  void snap.getSettings().then(renderCaptureSettings).catch((err) => {
+    console.error('[snapmate] 读取设置失败:', err);
+  });
+}
+
+const RECENT_MAX = 6;
+
+/** 命令中心的最近截图:缩略图来自历史,点击回到编辑器继续标注 */
+async function refreshRecent(): Promise<void> {
+  const grid = $<HTMLDivElement>('#recentGrid');
+  let entries: HistoryEntry[] = [];
+  try {
+    entries = await snap.historyList();
+  } catch (err) {
+    console.error('[snapmate] 读取最近截图失败:', err);
+  }
+  grid.innerHTML = '';
+  if (entries.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'recent-empty';
+    empty.innerHTML = `${iconSvg('image')}<span>还没有截图</span>`;
+    grid.appendChild(empty);
+    return;
+  }
+  for (const entry of entries.slice(0, RECENT_MAX)) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'recent-item';
+    const when = new Date(entry.createdAt).toLocaleString('zh-CN', {
+      month: 'numeric',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    button.title = `${SOURCE_LABEL[entry.source]} · ${when}`;
+    const img = document.createElement('img');
+    img.src = entry.thumb;
+    img.alt = '';
+    button.appendChild(img);
+    button.addEventListener('click', () => void snap.openInEditor(entry.path));
+    grid.appendChild(button);
+  }
+}
+
+/* ---------- 工具条 ---------- */
 function buildToolbar(): void {
   el.toolbar.innerHTML = '';
   for (const group of TOOL_GROUPS) {
@@ -1753,6 +1882,8 @@ function loadImage(path: string): Promise<HTMLImageElement> {
 }
 
 let loadSeq = 0;
+/** 「取字」模式:图还在解码时先记下来,载入完成后再跑 OCR */
+let ocrPending = false;
 async function loadIntoEditor(path: string): Promise<void> {
   const seq = ++loadSeq;
   let img: HTMLImageElement;
@@ -1794,6 +1925,10 @@ async function loadIntoEditor(path: string): Promise<void> {
   syncBgPanel();
   render();
   applyZoom();
+  if (ocrPending) {
+    ocrPending = false;
+    void doOcr();
+  }
 }
 
 /* ---------- 指针 → 图像坐标 ---------- */
@@ -2410,12 +2545,23 @@ document.addEventListener('keydown', (e) => {
 
 /* ---------- 入口 ---------- */
 buildCaptureModes();
+buildCaptureOptions();
 buildToolbar();
-// 空状态也要能直接进历史:托盘菜单是隐藏入口,窗口里至少留一个可见的
-const emptyHistory = actButton('history', '历史记录', () => snap.openHistory(), 'open-history', '打开历史记录 ⌃⌘H');
-emptyHistory.classList.add('empty-action');
-el.empty.appendChild(emptyHistory);
+$('#open-history').addEventListener('click', () => snap.openHistory());
+const settingsBtn = $<HTMLButtonElement>('#open-settings');
+settingsBtn.innerHTML = iconSvg('gear');
+settingsBtn.dataset['tip'] = '设置';
+settingsBtn.addEventListener('click', () => snap.openSettings());
+void refreshRecent();
+// 从其它窗口/应用回来时刷新最近截图(空状态才需要)
+window.addEventListener('focus', () => {
+  if (!el.empty.hidden) void refreshRecent();
+});
 snap.onImage((path) => void loadIntoEditor(path));
+// 主进程总是紧跟着 capture:image 发这一条;等新图载入完成再识别,不能拿旧 store 凑数
+snap.onOcrRequest(() => {
+  ocrPending = true;
+});
 
 if (isTest) {
   window.__snapmateEditor = {

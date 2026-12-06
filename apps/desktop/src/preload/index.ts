@@ -18,6 +18,13 @@ const bridge: SnapmateBridge = {
       ipcRenderer.removeListener('capture:image', handler);
     };
   },
+  onOcrRequest: (cb: () => void): (() => void) => {
+    const handler = (): void => cb();
+    ipcRenderer.on('editor:ocr', handler);
+    return () => {
+      ipcRenderer.removeListener('editor:ocr', handler);
+    };
+  },
   exportCopy: (png: Uint8Array): Promise<void> => ipcRenderer.invoke('export:copy', png),
   exportSave: (png: Uint8Array, source: CaptureSource): Promise<CaptureResult> =>
     ipcRenderer.invoke('export:save', png, source),
@@ -26,6 +33,7 @@ const bridge: SnapmateBridge = {
   finishEditor: (png: Uint8Array): Promise<void> => ipcRenderer.invoke('editor:finish', png),
   stageFile: (png: Uint8Array, name?: string): Promise<string> => ipcRenderer.invoke('file:stage', png, name),
   openHistory: () => ipcRenderer.send('history:open'),
+  openSettings: () => ipcRenderer.send('settings:open'),
   capture: (mode) => ipcRenderer.send('capture:start', mode),
   historyList: () => ipcRenderer.invoke('history:list'),
   historyDelete: (id: string) => ipcRenderer.invoke('history:delete', id),

@@ -8,7 +8,7 @@
 pnpm --filter snapmate-desktop visual:audit
 ```
 
-产物:`docs/visual-audit/<YYYY-MM-DD>/` 下的 9 张 PNG(capture center / editor / editor-selection / editor-text-selection / background / OCR / HUD / history / Pin),外加 `bg-samples/` 里 6 张"预设 → 导出"样张(渐变 ×2 / 壁纸 ×2 / 模糊 ×1 / 纯色 ×1)。
+产物:`docs/visual-audit/<YYYY-MM-DD>/` 下的 10 张 PNG(capture center / countdown / editor / editor-selection / editor-text-selection / background / OCR / HUD / history / Pin),外加 `bg-samples/` 里 6 张"预设 → 导出"样张(渐变 ×2 / 壁纸 ×2 / 模糊 ×1 / 纯色 ×1)。
 需要屏幕已解锁并授予 SnapMate 屏幕录制权限,否则用例会显式跳过。
 
 ## 记录模板
@@ -44,7 +44,7 @@ pnpm --filter snapmate-desktop visual:audit
 
 ## 当前差距(基线)
 
-- capture center:五种模式,缺定时/OCR,无尺寸输入、比例锁定与 retake
+- capture center:M-89 已完成(六入口 + 定时/去向 + 最近截图);剩余是比例锁定/尺寸输入的选区增强
 - 编辑器:选择/层级/属性编辑、工具条分组、100% 缩放、Drag Me、Done/分享占位已落地;余下是工具条细节与动效打磨
 - 背景:M-91 已完成。预设网格放大、模糊底图提饱和、空状态与 aria-pressed 齐备;样张见下节
 - HUD / 历史 / Pin / OCR:功能可用,视觉仍是 M-92 ~ M-94 重做前状态
@@ -55,7 +55,7 @@ pnpm --filter snapmate-desktop visual:audit
 
 | 界面 | 当前 | 差距 | 修复后 |
 |---|---|---|---|
-| capture center | `capture-center.png` | 5 模式;无定时/OCR、尺寸输入、比例锁定、retake | — |
+| capture center | `capture-center.png` | M-89 已重做:六入口(含取字)、定时/去向、最近截图;差比例锁定与 retake | — |
 | editor | `editor.png` | 工具条已分组;缩放/Done/分享占位已落地 | — |
 | editor-selection | `editor-selection.png` | 选择/层级/颜色线宽属性条已成形 | — |
 | editor-text-selection | `editor-text-selection.png` | 选中文字时只留字体/字号/颜色/层级单行;背景与圆角在文字工具下编辑 | — |
@@ -81,3 +81,11 @@ pnpm --filter snapmate-desktop visual:audit
 | `06-solid-ink.png` | 纯色 ink | 纯色衬底与阴影层次 |
 
 - 与 CleanShot 背景宣传图对照:圆角/外投影/边距滑杆/cover 模糊衬底一致;CleanShot 的"阴影强度"独立滑杆与窗口截图去背(SFX)未做,留待后续。
+
+## 2026-12-06 · M-89 命令中心
+
+- 布局:标题下是一整块玻璃命令中心。左侧六宫格(区域/窗口/全屏/滚动/录制/取字),每格图标 + 名称 + 快捷键;下面两行分段控件(定时 关/3/5/10 秒、截后去 速览/编辑器)。右侧"最近截图"两列缩略图 + 全部/设置入口;没有记录时是虚线空态。
+- 状态:分段控件 `aria-checked` 漫游焦点,选中态只来自 main 的设置快照;最近缩略图点击回到编辑器;设置齿轮走与托盘菜单同一个 `openSettingsWindow()`。
+- 倒计时(`countdown.png`):220×200 透明、非激活、鼠标穿透的小窗,玻璃数字盘 + 进度环;倒计时结束先销毁窗口再等 120ms 才截屏,不会把自己拍进去。
+- 「取字」:与区域截图共用 overlay;选区确认后把图例送进编辑器并自动跑 OCR(不自动复制图片),复用编辑器现成的识别面板与四态。
+- 质量修正:区域/窗口/全屏/录屏在开始前收起自己的窗口(隐藏后等 120ms 再冻结底图),取消则把窗口放回;此前命令中心会出现在选区底图里。

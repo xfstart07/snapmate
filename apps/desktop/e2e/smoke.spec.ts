@@ -41,12 +41,12 @@ test('空状态的「历史记录」按钮能打开历史窗口', async ({ app }
   expect(await history.evaluate(() => document.visibilityState)).toBe('visible');
 });
 
-test('截图中心:模式行有五个入口,全屏入口把整屏图送进编辑器', async ({ app }) => {
+test('截图中心:模式行有六个入口,全屏入口把整屏图送进编辑器', async ({ app }) => {
   const win = await editorPage(app);
   await useEditorDelivery(app);
   await skipWithoutScreenAccess(app);
 
-  await expect(win.locator('.mode')).toHaveCount(5);
+  await expect(win.locator('.mode')).toHaveCount(6);
   await expect(win.locator('.mode[data-mode="region"] .mode-key')).toHaveText('⇧⌘A');
 
   await win.click('.mode[data-mode="fullscreen"]');

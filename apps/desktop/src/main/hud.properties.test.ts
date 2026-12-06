@@ -143,6 +143,7 @@ function setup(
     get: () => ({
       afterCapture: options.afterCapture ?? ('hud' as const),
       historyDays: 30,
+      captureTimer: 0 as const,
     }),
   };
   const hud = new HudManager({

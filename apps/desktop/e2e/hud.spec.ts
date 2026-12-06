@@ -9,6 +9,7 @@ import {
   expect,
   expectClipboardPng,
   hook,
+  pageWithUrl,
   skipWithoutScreenAccess,
   test,
   useEditorDelivery,
@@ -279,14 +280,23 @@ test('提取文字:识别结果进剪贴板,feedback 后自动收起', async ({ 
       .poll(async () => (await editorDoc(editor))?.imageKey, { timeout: 15000 })
       .toBe(fixture);
 
-    // 把编辑器摆到主屏左上,选区覆盖它,让截图里一定含有这段文字
+    // 截图前编辑器会自己收起(不能把命令中心拍进去);改用贴图窗把文字放到屏幕上
+    await editor.evaluate(
+      (path: string) =>
+        (window as unknown as { snapmate: { pin(p: string): Promise<void> } }).snapmate.pin(path),
+      fixture,
+    );
+    const pin = await pageWithUrl(app, '/renderer/pin/');
+    await pin.waitForSelector('img');
     await app.evaluate(({ BrowserWindow }) => {
-      const win = BrowserWindow.getAllWindows().find((item) => item.getTitle() === 'SnapMate');
-      win?.setBounds({ x: 60, y: 60, width: 1000, height: 640 });
+      const win = BrowserWindow.getAllWindows().find((item) =>
+        item.webContents.getURL().includes('/renderer/pin/'),
+      );
+      win?.setBounds({ x: 60, y: 60, width: 1200, height: 400 });
     });
     await new Promise((resolve) => setTimeout(resolve, 300));
 
-    await startRegion(app, { x: 70, y: 70 }, { x: 1050, y: 690 });
+    await startRegion(app, { x: 70, y: 70 }, { x: 1150, y: 400 });
 
     const page = await waitForHud(app);
     await requireHudShield(app);
@@ -358,7 +368,11 @@ test('设置窗口里的「截图后」切换后立刻影响下一次截图', as
   await win.waitForSelector('#after-capture button');
   await win.click('#after-capture button:has-text("编辑器")');
   await expect(win.locator('#after-capture button[aria-checked="true"]')).toHaveText('编辑器');
-  expect(await hook(app, 'getSettings')).toEqual({ afterCapture: 'editor', historyDays: 30 });
+  expect(await hook(app, 'getSettings')).toEqual({
+    afterCapture: 'editor',
+    historyDays: 30,
+    captureTimer: 0,
+  });
 
   const editor = await editorPage(app);
   await startRegion(app);

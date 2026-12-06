@@ -59,11 +59,14 @@ test('设置:点「7 天」→ 返回新值并原子落盘', async ({ app }) => 
   const win = await openSettings(app);
   await win.click('.seg button:has-text("7 天")');
 
-  await expect.poll(() => hook(app, 'getSettings')).toEqual({ afterCapture: 'hud', historyDays: 7 });
+  await expect
+    .poll(() => hook(app, 'getSettings'))
+    .toEqual({ afterCapture: 'hud', historyDays: 7, captureTimer: 0 });
   await expect(win.locator('#history-days button[aria-checked="true"]')).toHaveText('7 天');
   expect(JSON.parse(await readFile(SETTINGS_FILE, 'utf8'))).toEqual({
     afterCapture: 'hud',
     historyDays: 7,
+    captureTimer: 0,
   });
 });
 
@@ -83,6 +86,7 @@ test('设置:缩短保留期立即清理过期历史(原文件删除)', async ({
     expect(await hook(app, 'setSettings', { historyDays: 7 })).toEqual({
       afterCapture: 'hud',
       historyDays: 7,
+      captureTimer: 0,
     });
 
     await expect
@@ -99,8 +103,13 @@ test('设置:非法值被回落成默认,不抛', async ({ app }) => {
   expect(await hook(app, 'setSettings', { historyDays: -5 })).toEqual({
     afterCapture: 'hud',
     historyDays: 30,
+    captureTimer: 0,
   });
-  expect(await hook(app, 'getSettings')).toEqual({ afterCapture: 'hud', historyDays: 30 });
+  expect(await hook(app, 'getSettings')).toEqual({
+    afterCapture: 'hud',
+    historyDays: 30,
+    captureTimer: 0,
+  });
 });
 
 test('设置:重复打开是单例,窗口数不增加', async ({ app }) => {
