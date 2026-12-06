@@ -429,8 +429,15 @@ function restoreFocusAfterHud(): void {
   }
 }
 
-/** 截图后的唯一去向:速览 HUD,或用户明确选择的编辑器 */
+/** 截图后的唯一去向:自动复制到剪贴板,再按设置进速览 HUD 或编辑器 */
 async function deliver(path: string, displayId: number): Promise<void> {
+  // 截图完成即复制,用户可以直接 ⌘V,不必先点 HUD 的复制按钮。
+  // 剪贴板失败不影响后续交付,用户仍可在 HUD/编辑器里手动复制。
+  try {
+    await copyFileToClipboard(path);
+  } catch (err) {
+    console.error('[snapmate] 自动复制到剪贴板失败:', err);
+  }
   if (settings.get().afterCapture !== 'hud') {
     focusBeforeCapture = null;
     appWasActiveBeforeCapture = false;

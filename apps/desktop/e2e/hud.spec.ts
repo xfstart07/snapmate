@@ -154,6 +154,21 @@ test('默认:截图后浮出 HUD,编辑器不拿图,前台应用不变', async (
   await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe('visible');
 });
 
+test('截图完成即自动复制:不点按钮,剪贴板里已是这张 PNG', async ({ app }) => {
+  // 先等编辑器就绪,确保应用已完成启动;否则紧接着的选区窗口可能还没建好
+  await editorPage(app);
+  await skipWithoutScreenAccess(app);
+  // 系统剪贴板跨用例共享;先清空,否则会读到上一次运行留下的 PNG
+  await app.evaluate(({ clipboard }) => clipboard.clear());
+
+  await startRegion(app);
+  await waitForHud(app);
+  const payload = (await hook(app, 'hudPayload'))!;
+
+  await expectClipboardPng(app);
+  expect(await clipboardPngSize(app)).toEqual(pngSize(readFileSync(payload.path)));
+});
+
 test('点 HUD 复制:剪贴板是与截图同尺寸的 PNG,随后自动收起', async ({ app }) => {
   await editorPage(app);
   await skipWithoutScreenAccess(app);

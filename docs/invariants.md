@@ -23,8 +23,9 @@
 - `hidden` 状态不接受动作;`busy` 状态允许关闭(逃生门)。
 - 只有 `shown` 状态暂停/恢复倒计时;拖拽期间暂停,拖拽结束收起。
 - HUD 窗口不可聚焦,收不到键盘:`⌘C` / `⌘S` / `Esc` 由**临时全局快捷键**承接,只在 HUD 展示期间注册,收起或销毁即注销——常驻会吞掉其他应用的复制与保存。
+- 截图交付先写系统剪贴板,再进 HUD/编辑器;写剪贴板失败只记日志,不阻断交付,用户仍可手动复制。
 - **强制点**:`apps/desktop/src/main/hud.ts`(唯一状态 owner,不 import electron);`renderer/hud` 只画状态;快捷键的绑定时机在 `hud.ts` 的 `shortcuts.bind/unbind`。
-- **证明**:`hud.properties.test.ts`(随机操作序列 + 虚拟时钟)、`hud.test.ts`(含「展示期间绑定 ⌘C/⌘S/Esc,收起后注销」)、`e2e/hud.spec.ts`(含「HUD 显示时 ⌘C 直接复制、Esc 收起」)。
+- **证明**:`hud.properties.test.ts`(随机操作序列 + 虚拟时钟)、`hud.test.ts`(含「展示期间绑定 ⌘C/⌘S/Esc,收起后注销」)、`e2e/hud.spec.ts`(含「HUD 显示时 ⌘C 直接复制、Esc 收起」与「截图完成即自动复制」)。
 
 ## 3. 设置是不可信输入的汇聚点
 
