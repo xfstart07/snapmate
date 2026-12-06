@@ -61,17 +61,15 @@ test('工程:标注与背景存成 .snapmate,重开继续编辑', async ({ app }
     expect(packageDoc.doc.imageKey).toBe('image.png');
     expect(packageDoc.doc.shapes).toHaveLength(before.shapes);
 
-    // 从磁盘重新打开:底图被解到 userData 的 projects/ 下,文档结构原样回来
+    // 从磁盘重新打开:底图被解到 userData 的 projects/ 下,文档结构原样回来。
+    // 先等 imageKey 换掉——旧文档的 shapes/background 也可能刚好一样,不能拿它当完成信号
     await editor.evaluate((file) => window.snapmate.openProject(file), path);
     await expect
-      .poll(() =>
-        editor.evaluate(() => {
-          const doc = window.__snapmateEditor!.doc();
-          return doc ? { shapes: doc.shapes.length, background: doc.background } : null;
-        }),
-      )
-      .toEqual({ shapes: before.shapes, background: before.background });
+      .poll(() => editor.evaluate(() => window.__snapmateEditor!.doc()?.imageKey ?? ''))
+      .toContain('/projects/open-');
     const reopened = await editor.evaluate(() => window.__snapmateEditor!.doc()!);
+    expect(reopened.shapes).toHaveLength(before.shapes);
+    expect(reopened.background).toEqual(before.background);
     expect(reopened.imageKey).toContain('/projects/open-');
     expect(reopened.size).toEqual(before.size);
 
