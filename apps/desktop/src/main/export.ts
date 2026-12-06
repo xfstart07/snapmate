@@ -38,6 +38,11 @@ function suggestedName(): string {
   return `SnapMate-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.png`;
 }
 
+/** 保存对话框的默认落点:桌面,文件名带时间戳 */
+export function defaultSavePath(name = suggestedName()): string {
+  return join(app.getPath('desktop'), name);
+}
+
 /**
  * 系统保存对话框 → 写到用户选的位置;取消返回 null。
  * e2e 无法操作原生对话框,测试环境下直接落到截图目录(被测的是写文件链路)。
@@ -47,7 +52,7 @@ export async function saveFileAs(
   sourcePath: string,
   name = suggestedName(),
 ): Promise<string | null> {
-  const defaultPath = join(app.getPath('pictures'), name);
+  const defaultPath = defaultSavePath(name);
   const ext = (name.split('.').pop() ?? 'png').toLowerCase();
   let target = defaultPath;
   if (process.env['SNAPMATE_TEST'] !== '1') {
