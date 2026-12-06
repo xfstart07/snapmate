@@ -83,6 +83,7 @@ const DEFAULT_STROKE_WIDTH = 3;
 const TEXT_FONT_SIZE = 16;
 const DEFAULT_TEXT_FONT = '-apple-system, BlinkMacSystemFont, sans-serif';
 const SPOTLIGHT_DIM = 'rgba(8, 10, 14, 0.68)';
+const LENS_RADIUS = 8;
 
 const EFFECT_KINDS = new Set<Shape['kind']>(['blur', 'pixelate', 'spotlight']);
 
@@ -136,7 +137,57 @@ function strokeSmoothLine(ctx: Ctx2D, pts: Point[]): void {
   ctx.stroke();
 }
 
-export function drawShape(ctx: Ctx2D, s: Shape): void {
+export interface ShapeDrawOptions {
+  /** 当前画布相对图像坐标的偏移(pad - crop);放大镜采样画布时用 */
+  offsetX?: number;
+  offsetY?: number;
+}
+
+/** 放大镜:在镜片区域内放大显示镜片中心下方的画布内容 */
+function drawMagnifier(ctx: Ctx2D, s: Shape, opts?: ShapeDrawOptions): void {
+  const r = regionOf(s);
+  if (!r || r.width < 8 || r.height < 8) return;
+  const radius = Math.min(r.width, r.height) / 2;
+  const cx = r.x + r.width / 2;
+  const cy = r.y + r.height / 2;
+  const zoom = Math.max(1, s.zoom ?? 2);
+  const side = radius * 2;
+  const source = side / zoom;
+  const left = cx - radius;
+  const top = cy - radius;
+  const lens = s.lensShape ?? 'circle';
+  const offsetX = opts?.offsetX ?? 0;
+  const offsetY = opts?.offsetY ?? 0;
+
+  ctx.save();
+  ctx.beginPath();
+  if (lens === 'circle') ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  else ctx.roundRect(left, top, side, side, LENS_RADIUS);
+  ctx.clip();
+  ctx.drawImage(
+    ctx.canvas,
+    cx + offsetX - source / 2,
+    cy + offsetY - source / 2,
+    source,
+    source,
+    left,
+    top,
+    side,
+    side,
+  );
+  ctx.restore();
+
+  ctx.save();
+  ctx.strokeStyle = s.color ?? DEFAULT_COLOR;
+  ctx.lineWidth = s.strokeWidth ?? DEFAULT_STROKE_WIDTH;
+  ctx.beginPath();
+  if (lens === 'circle') ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  else ctx.roundRect(left, top, side, side, LENS_RADIUS);
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawShape(ctx: Ctx2D, s: Shape, opts?: ShapeDrawOptions): void {
   const color = s.color ?? DEFAULT_COLOR;
   const width = s.strokeWidth ?? DEFAULT_STROKE_WIDTH;
   const pts = s.points;
@@ -251,6 +302,9 @@ export function drawShape(ctx: Ctx2D, s: Shape): void {
       ctx.fillText(String(s.counterValue ?? 1), pts[0].x, pts[0].y);
       break;
     }
+    case 'magnifier':
+      drawMagnifier(ctx, s, opts);
+      break;
   }
   ctx.restore();
 }
@@ -416,10 +470,12 @@ export function renderDoc(
   const spots = doc.shapes.filter((s) => s.kind === 'spotlight');
   if (spots.length > 0) drawSpotlightDim(ctx, spots, doc);
 
+  const offsetX = pad - (crop?.x ?? 0);
+  const offsetY = pad - (crop?.y ?? 0);
   for (const s of doc.shapes) {
-    if (!isEffect(s)) drawShape(ctx, s);
+    if (!isEffect(s)) drawShape(ctx, s, { offsetX, offsetY });
   }
-  if (opts?.draft) drawShape(ctx, opts.draft);
+  if (opts?.draft) drawShape(ctx, opts.draft, { offsetX, offsetY });
 
   ctx.restore();
   ctx.restore();

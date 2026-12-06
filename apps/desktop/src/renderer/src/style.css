@@ -342,6 +342,38 @@
   color: var(--dim);
   white-space: nowrap;
 }
+.lens-shapes {
+  display: flex;
+  gap: 4px;
+}
+.lens-opt {
+  width: 28px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+  padding: 0;
+}
+.lens-opt svg {
+  width: 16px;
+  height: 16px;
+}
+.lens-opt:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.lens-opt.active {
+  background: var(--tool-accent-soft);
+  color: var(--tool-accent);
+}
+.lens-opt:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 
 /* ---------- 底部动作区 ---------- */
 #actions {

@@ -39,7 +39,8 @@ export type ShapeKind =
   /** 以下三种是"区域效果":blur/pixelate 作用于底图,spotlight 压暗区域外 */
   | 'blur'
   | 'pixelate'
-  | 'spotlight';
+  | 'spotlight'
+  | 'magnifier';
 
 export interface Shape {
   id: string;
@@ -61,6 +62,10 @@ export interface Shape {
   backgroundColor?: string | null;
   /** 文本背景圆角(文档单位) */
   cornerRadius?: number;
+  /** 放大镜倍率 */
+  zoom?: number;
+  /** 放大镜形状 */
+  lensShape?: 'circle' | 'square';
   color?: string;
   strokeWidth?: number;
   counterValue?: number;

@@ -15,6 +15,9 @@ export const ICONS = {
   highlighter: svg('<path d="M10.2 3.4l4.4 4.4-6.2 6.2H5.2v-3.2z"/><path d="M3 15.5h12"/>'),
   text: svg('<path d="M4 4.5h10"/><path d="M9 4.5V14"/>'),
   counter: svg('<circle cx="9" cy="9" r="6"/><path d="M7.8 7.2L9.4 6v6"/>'),
+  magnifier: svg(
+    '<circle cx="7.6" cy="7.6" r="4.6"/><path d="M11 11l4.4 4.4"/><path d="M5.4 7.6h4.4M7.6 5.4v4.4"/>',
+  ),
   crop: svg('<path d="M5.5 2v10a.5.5 0 0 0 .5.5h10"/><path d="M2 5.5h10a.5.5 0 0 1 .5.5v10"/>'),
 
   /* ---- 修饰 ---- */

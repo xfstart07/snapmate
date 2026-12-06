@@ -137,6 +137,36 @@ test('编号:单击落点,拖动生成引线箭头', async ({ app }) => {
   expect(counters[1].points).toHaveLength(2);
 });
 
+test('放大镜:倍率/镜片形状/描边可调,拖拽落成区域', async ({ app }) => {
+  const editor = await editorWithRegionCapture(app);
+
+  await editor.click('#tb-magnifier');
+  await editor.selectOption('#opt-mag-zoom', '3');
+  await editor.click('#opt-lens-square');
+  await editor.locator('#opt-mag-stroke').evaluate((input: HTMLInputElement) => {
+    input.value = '6';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await expect(editor.locator('#opt-lens-square')).toHaveClass(/active/);
+
+  await canvasDrag(editor, 0.3, 0.3, 0.55, 0.55);
+
+  const lens = (await editorDoc(editor)).shapes.at(-1)!;
+  expect(lens.kind).toBe('magnifier');
+  expect(lens.points).toHaveLength(2);
+  expect(lens.zoom).toBe(3);
+  expect(lens.lensShape).toBe('square');
+  expect(lens.strokeWidth).toBe(6);
+
+  // 默认值持久化:重载后仍是 3x / 方形 / 6px
+  await editor.reload();
+  await editor.waitForFunction(
+    () => Boolean((window as unknown as { __snapmateEditor?: unknown }).__snapmateEditor),
+  );
+  const settings = await editorHook(editor, 'settings');
+  expect(settings.magnifier).toEqual({ zoom: 3, lensShape: 'square', strokeWidth: 6 });
+});
+
 test('裁剪:框选 → 应用 → 画布变为裁剪尺寸', async ({ app }) => {
   const editor = await editorWithRegionCapture(app);
 

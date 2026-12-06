@@ -41,6 +41,7 @@ export const TEXT_BACKGROUNDS = [
   { id: 'yellow', label: '黄底', color: '#ffd60a' },
 ] as const;
 export type TextBackgroundId = (typeof TEXT_BACKGROUNDS)[number]['id'];
+export type LensShape = 'circle' | 'square';
 
 export const STROKE_WIDTH_COUNT = 3;
 export const DEFAULT_TEXT_SIZE = 32;
@@ -49,6 +50,11 @@ export const DEFAULT_TEXT_RADIUS = 8;
 export const MIN_FONT_SIZE = 10;
 export const MAX_FONT_SIZE = 160;
 export const MAX_TEXT_RADIUS = 32;
+export const MIN_MAG_ZOOM = 1;
+export const MAX_MAG_ZOOM = 4;
+export const DEFAULT_MAG_ZOOM = 2;
+export const DEFAULT_MAG_STROKE = 3;
+export const MAX_MAG_STROKE = 12;
 
 export interface ToolSettings {
   /** 全工具共享上一次颜色(与视频里「同步属性」一致) */
@@ -62,6 +68,7 @@ export interface ToolSettings {
     cornerRadius: number;
   };
   counter: { fontSize: number };
+  magnifier: { zoom: number; lensShape: LensShape; strokeWidth: number };
 }
 
 export function defaultToolSettings(): ToolSettings {
@@ -75,6 +82,11 @@ export function defaultToolSettings(): ToolSettings {
       cornerRadius: DEFAULT_TEXT_RADIUS,
     },
     counter: { fontSize: DEFAULT_COUNTER_SIZE },
+    magnifier: {
+      zoom: DEFAULT_MAG_ZOOM,
+      lensShape: 'circle',
+      strokeWidth: DEFAULT_MAG_STROKE,
+    },
   };
 }
 
@@ -115,6 +127,7 @@ export function sanitizeToolSettings(raw: unknown): ToolSettings {
       : d.text.backgroundColor;
 
   const counter = isRecord(raw.counter) ? raw.counter : {};
+  const magnifier = isRecord(raw.magnifier) ? raw.magnifier : {};
 
   return {
     color,
@@ -127,6 +140,11 @@ export function sanitizeToolSettings(raw: unknown): ToolSettings {
     },
     counter: {
       fontSize: intIn(counter.fontSize, MIN_FONT_SIZE, MAX_FONT_SIZE, d.counter.fontSize),
+    },
+    magnifier: {
+      zoom: intIn(magnifier.zoom, MIN_MAG_ZOOM, MAX_MAG_ZOOM, d.magnifier.zoom),
+      lensShape: magnifier.lensShape === 'square' ? 'square' : d.magnifier.lensShape,
+      strokeWidth: intIn(magnifier.strokeWidth, 1, MAX_MAG_STROKE, d.magnifier.strokeWidth),
     },
   };
 }

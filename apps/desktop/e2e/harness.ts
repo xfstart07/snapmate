@@ -112,7 +112,16 @@ export interface TestHook {
 export interface EditorDoc {
   /** 底图文件路径 */
   imageKey: string;
-  shapes: Array<{ kind: string; text?: string; counterValue?: number; color?: string }>;
+  shapes: Array<{
+    kind: string;
+    text?: string;
+    counterValue?: number;
+    color?: string;
+    points?: Array<{ x: number; y: number }>;
+    strokeWidth?: number;
+    zoom?: number;
+    lensShape?: string;
+  }>;
   crop: { width: number; height: number } | null;
   background: { colors: [string, string] | null; padding: number } | null;
   size: { width: number; height: number };

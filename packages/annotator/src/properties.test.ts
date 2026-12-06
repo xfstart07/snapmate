@@ -34,6 +34,7 @@ const KINDS: ShapeKind[] = [
   'blur',
   'pixelate',
   'spotlight',
+  'magnifier',
 ];
 
 const point = fc.record({

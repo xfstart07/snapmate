@@ -26,6 +26,7 @@ describe('toolSettings', () => {
         cornerRadius: 12,
       },
       counter: { fontSize: 20 },
+      magnifier: { zoom: 3, lensShape: 'square', strokeWidth: 6 },
     };
     const parsed = parseToolSettings(JSON.stringify(raw));
     expect(parsed.color).toBe('#32d74b');
@@ -39,6 +40,7 @@ describe('toolSettings', () => {
       cornerRadius: 12,
     });
     expect(parsed.counter.fontSize).toBe(20);
+    expect(parsed.magnifier).toEqual({ zoom: 3, lensShape: 'square', strokeWidth: 6 });
   });
 
   it('非法颜色/字体/背景回默认,字号与圆角钳制到范围', () => {
@@ -52,6 +54,7 @@ describe('toolSettings', () => {
         cornerRadius: 999,
       },
       counter: { fontSize: Number.NaN },
+      magnifier: { zoom: 99, lensShape: 'oval', strokeWidth: 0 },
     });
     expect(parsed.color).toBe(PALETTE[0]);
     expect(parsed.strokeWidthIdx.arrow).toBe(2);
@@ -61,6 +64,7 @@ describe('toolSettings', () => {
     expect(parsed.text.backgroundColor).toBeNull();
     expect(parsed.text.cornerRadius).toBe(32);
     expect(parsed.counter.fontSize).toBe(DEFAULT_COUNTER_SIZE);
+    expect(parsed.magnifier).toEqual({ zoom: 4, lensShape: 'circle', strokeWidth: 1 });
   });
 
   it('序列化后可再次解析', () => {

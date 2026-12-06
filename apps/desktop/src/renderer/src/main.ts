@@ -18,6 +18,8 @@ import { iconSvg, type IconName } from '../shared/icons';
 import {
   FONT_CHOICES,
   MAX_FONT_SIZE,
+  MAX_MAG_STROKE,
+  MAX_MAG_ZOOM,
   MAX_TEXT_RADIUS,
   MIN_FONT_SIZE,
   PALETTE,
@@ -29,6 +31,7 @@ import {
   fontStack,
   parseToolSettings,
   serializeToolSettings,
+  type LensShape,
   type ShapeTool,
   type ToolSettings,
 } from './toolSettings';
@@ -52,6 +55,7 @@ type Tool =
   | 'blur'
   | 'pixelate'
   | 'spotlight'
+  | 'magnifier'
   | 'crop';
 
 const TOOLS: Array<{ id: Tool; icon: IconName; tip: string; key: string }> = [
@@ -63,6 +67,7 @@ const TOOLS: Array<{ id: Tool; icon: IconName; tip: string; key: string }> = [
   { id: 'highlighter', icon: 'highlighter', tip: '荧光笔', key: 'H' },
   { id: 'text', icon: 'text', tip: '文字', key: 'T' },
   { id: 'counter', icon: 'counter', tip: '计数器', key: 'C' },
+  { id: 'magnifier', icon: 'magnifier', tip: '放大镜', key: 'M' },
   { id: 'blur', icon: 'blur', tip: '模糊', key: 'B' },
   { id: 'pixelate', icon: 'pixelate', tip: '像素化', key: 'I' },
   { id: 'spotlight', icon: 'spotlight', tip: '聚光灯', key: 'S' },
@@ -427,7 +432,7 @@ function sep(): HTMLDivElement {
   return d;
 }
 
-type OptionKind = 'color' | 'width' | 'text' | 'counter';
+type OptionKind = 'color' | 'width' | 'text' | 'counter' | 'magnifier';
 
 /** 每个工具显示哪些属性;effects 的属性等下一批补,先不摆无效控件 */
 const TOOL_OPTIONS: Record<Tool, OptionKind[]> = {
@@ -439,6 +444,7 @@ const TOOL_OPTIONS: Record<Tool, OptionKind[]> = {
   highlighter: ['color', 'width'],
   text: ['color', 'text'],
   counter: ['color', 'counter'],
+  magnifier: ['color', 'magnifier'],
   blur: [],
   pixelate: [],
   spotlight: [],
@@ -609,13 +615,75 @@ function buildCounterOptions(): HTMLDivElement {
   return wrap;
 }
 
+function buildMagnifierOptions(): HTMLDivElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'opt-group';
+
+  wrap.append(optionLabel('倍率'));
+  const zoom = document.createElement('select');
+  zoom.className = 'opt-select';
+  zoom.id = 'opt-mag-zoom';
+  for (let n = 1; n <= MAX_MAG_ZOOM; n += 1) {
+    const option = document.createElement('option');
+    option.value = String(n);
+    option.textContent = `${n}x`;
+    zoom.appendChild(option);
+  }
+  zoom.value = String(settings.magnifier.zoom);
+  zoom.addEventListener('change', () => {
+    settings.magnifier.zoom = Number(zoom.value);
+    persistSettings();
+    requestRender();
+  });
+  wrap.appendChild(zoom);
+
+  wrap.append(optionLabel('形状'));
+  const lensRow = document.createElement('div');
+  lensRow.className = 'lens-shapes';
+  const choices: Array<{ value: LensShape; icon: IconName; label: string }> = [
+    { value: 'circle', icon: 'ellipse', label: '圆形' },
+    { value: 'square', icon: 'rect', label: '方形' },
+  ];
+  for (const choice of choices) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'lens-opt';
+    b.id = `opt-lens-${choice.value}`;
+    b.dataset.tip = choice.label;
+    b.innerHTML = iconSvg(choice.icon);
+    b.addEventListener('click', () => {
+      settings.magnifier.lensShape = choice.value;
+      persistSettings();
+      requestRender();
+    });
+    lensRow.appendChild(b);
+  }
+  wrap.appendChild(lensRow);
+
+  wrap.append(optionLabel('描边'));
+  wrap.appendChild(
+    buildSizeRange(
+      'opt-mag-stroke',
+      settings.magnifier.strokeWidth,
+      (value) => {
+        settings.magnifier.strokeWidth = value;
+        persistSettings();
+      },
+      1,
+      MAX_MAG_STROKE,
+    ),
+  );
+  return wrap;
+}
+
 function buildToolOptions(): void {
   el.toolOptions.innerHTML = '';
   for (const kind of TOOL_OPTIONS[tool]) {
     if (kind === 'color') el.toolOptions.appendChild(buildColorOptions());
     else if (kind === 'width') el.toolOptions.appendChild(buildWidthOptions());
     else if (kind === 'text') el.toolOptions.appendChild(buildTextOptions());
-    else el.toolOptions.appendChild(buildCounterOptions());
+    else if (kind === 'counter') el.toolOptions.appendChild(buildCounterOptions());
+    else el.toolOptions.appendChild(buildMagnifierOptions());
   }
   updateUiState();
 }
@@ -631,6 +699,9 @@ function updateUiState(): void {
   const widthSlot = isShapeTool(tool) ? settings.strokeWidthIdx[tool] : -1;
   for (const b of el.toolOptions.querySelectorAll<HTMLButtonElement>('.width-opt')) {
     b.classList.toggle('active', b.id === `wd-${widthSlot}`);
+  }
+  for (const b of el.toolOptions.querySelectorAll<HTMLButtonElement>('.lens-opt')) {
+    b.classList.toggle('active', b.id === `opt-lens-${settings.magnifier.lensShape}`);
   }
   const undoB = $<HTMLButtonElement>('#tb-undo');
   const redoB = $<HTMLButtonElement>('#tb-redo');
@@ -776,6 +847,11 @@ function beginDraft(pos: { x: number; y: number }): void {
     strokeWidth: strokeWidth(),
   };
   if (tool === 'pencil' || tool === 'highlighter') shape.points = [pos];
+  if (tool === 'magnifier') {
+    shape.zoom = settings.magnifier.zoom;
+    shape.lensShape = settings.magnifier.lensShape;
+    shape.strokeWidth = settings.magnifier.strokeWidth;
+  }
   draft = shape;
 }
 
@@ -1059,6 +1135,7 @@ const TOOL_KEYS: Record<string, Tool> = {
   h: 'highlighter',
   t: 'text',
   c: 'counter',
+  m: 'magnifier',
   b: 'blur',
   i: 'pixelate',
   s: 'spotlight',
