@@ -67,9 +67,11 @@ const shield =
     : undefined;
 const overlayManager = new OverlayManager(shield);
 const windowCapture = new WindowCaptureManager();
-const recorder = new RecorderService();
 const isTest = process.env['SNAPMATE_TEST'] === '1';
 if (isTest) {
+  // e2e 没有真实摄像头:Chromium 的假设备给摄像头气泡一路可验证的视频源
+  app.commandLine.appendSwitch('use-fake-device-for-media-stream');
+  app.commandLine.appendSwitch('use-fake-ui-for-media-stream');
   // e2e 用一次性的数据目录:不碰用户真实的历史/录屏,删除也不进废纸篓,每次都从干净状态开始
   const dir = join(tmpdir(), 'snapmate-e2e');
   rmSync(dir, { recursive: true, force: true });
@@ -82,6 +84,7 @@ const settings = new SettingsStore({
   file: join(app.getPath('userData'), 'settings.json'),
   log: (message) => console.error(`[snapmate] ${message}`),
 });
+const recorder = new RecorderService(settings);
 const ocr = new OcrService({ dir: () => join(app.getPath('userData'), 'ocr') });
 
 // 历史是唯一的真相,OCR 文字索引只是它的派生数据:条目进来就排队识别,离开就作废。

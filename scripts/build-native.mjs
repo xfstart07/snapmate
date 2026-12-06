@@ -26,6 +26,7 @@ mkdirSync(outDir, { recursive: true });
 for (const [name, src] of [
   ['winlist', 'tools/winlist/main.swift'],
   ['screenrec', 'tools/screenrec/main.swift'],
+  ['inputwatch', 'tools/inputwatch/main.swift'],
   ['ocr', 'tools/ocr/main.swift'],
   ['shield', 'tools/shield/main.swift'],
 ]) {

@@ -10,8 +10,11 @@
 //
 // 用法:
 //   screenrec --display <CGDirectDisplayID> --rect x,y,w,h --scale 2 \
-//             --fps 30 --out /tmp/a.mp4 [--audio] [--mic]
+//             --fps 30 --out /tmp/a.mp4 [--audio] [--mic] \
+//             [--exclude-pid <pid>] [--keep <CGWindowID,...>]
 // rect 是显示器本地坐标(点),输出像素尺寸 = rect * scale。
+// --exclude-pid 把该进程的窗口挡在画面外(控制条/编辑器);--keep 里的窗口例外,
+// 用于摄像头气泡与输入高亮叠加层——它们本身就该被录进去。
 // stdout 依次输出 "RECORDING <宽>x<高>" 与 "DONE <秒>";收到 SIGINT/SIGTERM
 // 后收尾退出(0 = 文件完整落盘)。
 
@@ -46,6 +49,12 @@ let scale = Double(value("scale") ?? "2") ?? 2
 let fps = Int(value("fps") ?? "30") ?? 30
 let captureAudio = CommandLine.arguments.contains("--audio")
 let captureMic = CommandLine.arguments.contains("--mic")
+let excludePid = value("exclude-pid").flatMap { Int32($0) }
+let keptWindows = Set(
+    (value("keep") ?? "")
+        .split(separator: ",")
+        .compactMap { CGWindowID($0) }
+)
 
 let pixelWidth = max(2, Int((rect.width * scale).rounded()))
 let pixelHeight = max(2, Int((rect.height * scale).rounded()))
@@ -126,9 +135,15 @@ let work = Task { () -> Int32 in
             fail("display \(displayIDText) not shareable")
         }
         let myPid = ProcessInfo.processInfo.processIdentifier
-        // 自己的窗口(控制条、编辑器)不许出现在录像里
-        let ownWindows = content.windows.filter { $0.owningApplication?.processID == myPid }
-        let filter = SCContentFilter(display: display, excludingWindows: ownWindows)
+        // 助手自己的窗口 + 宿主进程的窗口不录;keep 里的叠加层是例外。
+        // 宿主是单独的 Electron 进程,所以必须用 --exclude-pid 显式传进来。
+        let excludedWindows = content.windows.filter { window in
+            guard let pid = window.owningApplication?.processID else { return false }
+            if pid == myPid { return true }
+            return pid == excludePid && !keptWindows.contains(window.windowID)
+        }
+        log("excluding \(excludedWindows.count) window(s), keeping \(keptWindows.count)")
+        let filter = SCContentFilter(display: display, excludingWindows: excludedWindows)
 
         let config = SCStreamConfiguration()
         config.sourceRect = rect

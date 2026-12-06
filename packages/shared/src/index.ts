@@ -37,6 +37,14 @@ export interface Settings {
   afterCapture: 'hud' | 'editor';
   /** 历史保留天数;0 = 永久 */
   historyDays: number;
+  /** 录屏时录入麦克风 */
+  recordMic: boolean;
+  /** 录屏时显示摄像头气泡 */
+  recordCamera: boolean;
+  /** 录屏时高亮点击 */
+  recordClicks: boolean;
+  /** 录屏时显示按键 */
+  recordKeys: boolean;
 }
 
 /** main 暴露给 renderer 的桥(由 preload 通过 contextBridge 挂到 window.snapmate) */
@@ -114,6 +122,19 @@ export interface SnapmateBridge {
 export type RecordingResult =
   | { ok: true; path: string; width: number; height: number }
   | { ok: false; error: string };
+
+/**
+ * 录屏叠加层收到的一次输入。
+ * click 的 x/y 是叠加窗口本地 CSS 像素(main 已把全局点换算好)。
+ */
+export type RecordingInputEvent =
+  | { kind: 'click'; x: number; y: number; button: 'left' | 'right' }
+  | { kind: 'key'; key: string; mods: Array<'cmd' | 'shift' | 'alt' | 'ctrl'> };
+
+/** 录屏输入叠加层桥(preload 挂到 window.snapmateInput) */
+export interface InputOverlayBridge {
+  onInput(cb: (event: RecordingInputEvent) => void): () => void;
+}
 
 export interface HistoryEntry {
   /** 纯数字时间戳字符串,即文件名主体 */

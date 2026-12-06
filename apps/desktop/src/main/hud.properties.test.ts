@@ -2,6 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { HudAction, HudPayload, HudViewState, Rect } from '@snapmate/shared';
 import { HudManager, type HudSurface } from './hud';
+import { DEFAULT_SETTINGS } from './settings';
 import type { Shield } from './shield';
 import type { ShieldDragZone, ShieldPanel } from './shieldProtocol';
 
@@ -140,10 +141,7 @@ function setup(
   const fakeShield = new FakeShield();
   const calls: string[] = [];
   const settings = {
-    get: () => ({
-      afterCapture: options.afterCapture ?? ('hud' as const),
-      historyDays: 30,
-    }),
+    get: () => ({ ...DEFAULT_SETTINGS, afterCapture: options.afterCapture ?? ('hud' as const) }),
   };
   const hud = new HudManager({
     settings,

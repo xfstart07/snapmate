@@ -10,6 +10,7 @@ import type { Settings } from '@snapmate/shared';
  * |---------------|-------------------------------|-------------------------------|
  * | afterCapture  | 'hud' / 'editor'              | 回落 DEFAULT_SETTINGS.afterCapture |
  * | historyDays   | 整数且 ≥ 0(0 = 永久)          | 回落 DEFAULT_SETTINGS.historyDays |
+ * | record*       | boolean                       | 回落 DEFAULT_SETTINGS.record* |
  * | 未知键         | —                             | 直接丢弃                      |
  */
 const FIELDS: { [K in keyof Settings]: { parse(raw: unknown): Settings[K] | undefined } } = {
@@ -23,9 +24,24 @@ const FIELDS: { [K in keyof Settings]: { parse(raw: unknown): Settings[K] | unde
       return typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 ? raw : undefined;
     },
   },
+  recordMic: { parse: parseBoolean },
+  recordCamera: { parse: parseBoolean },
+  recordClicks: { parse: parseBoolean },
+  recordKeys: { parse: parseBoolean },
 };
 
-export const DEFAULT_SETTINGS: Settings = { afterCapture: 'hud', historyDays: 30 };
+function parseBoolean(raw: unknown): boolean | undefined {
+  return typeof raw === 'boolean' ? raw : undefined;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  afterCapture: 'hud',
+  historyDays: 30,
+  recordMic: false,
+  recordCamera: false,
+  recordClicks: false,
+  recordKeys: false,
+};
 
 function isRecord(raw: unknown): raw is Record<string, unknown> {
   return typeof raw === 'object' && raw !== null && !Array.isArray(raw);

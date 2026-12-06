@@ -12,6 +12,7 @@
   </head>
   <body>
     <main class="content">
+      <h2 class="section">截图与历史</h2>
       <section class="card">
         <div class="row">
           <div class="txt">
@@ -28,7 +29,75 @@
           <div id="history-days" class="seg" role="radiogroup" aria-label="历史记录保留"></div>
         </div>
       </section>
-      <p class="foot">更改立即生效。</p>
+
+      <h2 class="section">录屏</h2>
+      <section class="card">
+        <div class="row">
+          <div class="txt">
+            <b>麦克风</b>
+            <p>同时录入你的声音。首次开启需要在系统设置里允许。</p>
+          </div>
+          <button
+            id="record-mic"
+            class="switch"
+            type="button"
+            role="switch"
+            aria-checked="false"
+            aria-label="录屏时录入麦克风"
+          >
+            <span class="knob"></span>
+          </button>
+        </div>
+        <div class="row">
+          <div class="txt">
+            <b>摄像头气泡</b>
+            <p>在录制区域的右下角显示摄像头画面,可直接拖动位置。</p>
+          </div>
+          <button
+            id="record-camera"
+            class="switch"
+            type="button"
+            role="switch"
+            aria-checked="false"
+            aria-label="录屏时显示摄像头气泡"
+          >
+            <span class="knob"></span>
+          </button>
+        </div>
+        <div class="row">
+          <div class="txt">
+            <b>点击高亮</b>
+            <p>点击的位置出现一圈涟漪,演示和教程里最容易看清操作。</p>
+          </div>
+          <button
+            id="record-clicks"
+            class="switch"
+            type="button"
+            role="switch"
+            aria-checked="false"
+            aria-label="录屏时高亮点击"
+          >
+            <span class="knob"></span>
+          </button>
+        </div>
+        <div class="row">
+          <div class="txt">
+            <b>按键显示</b>
+            <p>在画面底部显示刚按下的按键与组合键。</p>
+          </div>
+          <button
+            id="record-keys"
+            class="switch"
+            type="button"
+            role="switch"
+            aria-checked="false"
+            aria-label="录屏时显示按键"
+          >
+            <span class="knob"></span>
+          </button>
+        </div>
+      </section>
+      <p class="foot">更改立即生效;录屏相关设置在下一次录制时生效。</p>
       <p id="error" class="error" role="alert" hidden></p>
     </main>
 

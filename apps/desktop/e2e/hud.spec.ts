@@ -384,6 +384,10 @@ test('设置窗口里的「截图后」切换后立刻影响下一次截图', as
   expect(await hook(app, 'getSettings')).toEqual({
     afterCapture: 'editor',
     historyDays: 30,
+    recordMic: false,
+    recordCamera: false,
+    recordClicks: false,
+    recordKeys: false,
   });
 
   const editor = await editorPage(app);

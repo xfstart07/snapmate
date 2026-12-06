@@ -112,3 +112,14 @@ pnpm --filter snapmate-desktop visual:audit
 - 底部:左侧"选中一段可单独复制",右侧「重试」(done/empty/error 可见)与实心主按钮「复制全部」;按钮 nowrap,窄面板也不折行。
 - 面板加宽到 368px,结果框内阴影 + 聚焦冷光描边;动画改为上浮 8px 缩放入场,reduced motion 关闭。
 - e2e:保留原有识别/复制/关闭链路,新增重试 busy→done 与统计不变断言。
+
+## 2026-12-06 · M-85 录屏增强
+
+- 设置面板新增「录屏」分组:麦克风 / 摄像头气泡 / 点击高亮 / 按键显示四个开关;开关整块可点,`role="switch"` + `aria-checked`,焦点环与 reduced-motion 与现有分段控件一致。设置窗口加高到 600,内容可滚动。
+- 摄像头气泡:168pt 圆形窗口,铺 3px 白边 + 内描边,自拍镜像;整块可拖动。摄像头帧先画进 canvas 再上屏——`video` 图层会让透明窗口整块变成不透明(实测录屏里出现 168×168 的系统灰方块,见下条),canvas 只画圆内像素,圆外保持 alpha 0。
+- 输入高亮:独立的透明、点击穿透叠加层,严格盖住录制选区。点击画白色扩散圆环(右键为冷蓝),按键在底部中央显示玻璃键帽(⌘⇧⌥⌃ + 键名),1.4s 淡出。
+- 录制助手新增 `--exclude-pid` / `--keep`:按宿主 pid 排除控制条/编辑器,摄像头与输入叠加层按 CGWindowID 例外保留。此前按助手自己的 pid 过滤,实际过滤不到 Electron 的窗口。
+- 控制条加 `setContentProtection(true)`,与 `--exclude-pid` 双保险。
+- 麦克风首次开启时走 `systemPreferences.askForMediaAccess`;未授权时继续录制并在日志里说明,不阻断。
+
+验证状态(2026-12-06 15:20):页面层已由 `e2e/recording.spec.ts` 断言(摄像头 canvas 中心有像素、圆外 alpha=0、输入叠加层收到点击/按键并渲染、停止后两个叠加层窗口关闭);实时入画帧验证被锁屏挡住(锁屏时 SCK `shareable displays` 为空,与 memory 中的已知限制一致),解锁后补一次带叠加层的录屏抽帧。

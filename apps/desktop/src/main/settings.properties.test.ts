@@ -9,10 +9,20 @@ import { DEFAULT_SETTINGS, sanitizeSettings } from './settings';
  * 3. 未知键一律不进入结果。
  */
 
-const valid = (s: { afterCapture: string; historyDays: number }): boolean =>
+const valid = (s: {
+  afterCapture: string;
+  historyDays: number;
+  recordMic: boolean;
+  recordCamera: boolean;
+  recordClicks: boolean;
+  recordKeys: boolean;
+}): boolean =>
   (s.afterCapture === 'hud' || s.afterCapture === 'editor') &&
   Number.isInteger(s.historyDays) &&
-  s.historyDays >= 0;
+  s.historyDays >= 0 &&
+  [s.recordMic, s.recordCamera, s.recordClicks, s.recordKeys].every(
+    (value) => typeof value === 'boolean',
+  );
 
 describe('sanitizeSettings', () => {
   it('任意 JSON 输入 → 永远合法且幂等', () => {
@@ -35,6 +45,7 @@ describe('sanitizeSettings', () => {
           if (afterCapture !== undefined) raw['afterCapture'] = afterCapture;
           if (historyDays !== undefined) raw['historyDays'] = historyDays;
           expect(sanitizeSettings(raw)).toEqual({
+            ...DEFAULT_SETTINGS,
             afterCapture: afterCapture ?? DEFAULT_SETTINGS.afterCapture,
             historyDays: historyDays ?? DEFAULT_SETTINGS.historyDays,
           });
@@ -47,7 +58,14 @@ describe('sanitizeSettings', () => {
     fc.assert(
       fc.property(fc.dictionary(fc.string({ minLength: 1 }), fc.jsonValue()), (extra) => {
         const cleaned = sanitizeSettings(extra) as unknown as Record<string, unknown>;
-        expect(Object.keys(cleaned).sort()).toEqual(['afterCapture', 'historyDays']);
+        expect(Object.keys(cleaned).sort()).toEqual([
+          'afterCapture',
+          'historyDays',
+          'recordCamera',
+          'recordClicks',
+          'recordKeys',
+          'recordMic',
+        ]);
       }),
     );
   });

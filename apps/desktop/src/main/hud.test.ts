@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HudAction, HudPayload, HudViewState, Rect, Settings } from '@snapmate/shared';
 import { HudManager, type HudSurface } from './hud';
+import { DEFAULT_SETTINGS } from './settings';
 import type { Shield } from './shield';
 import type { InputSpec, ShieldDragZone, ShieldEvent } from './shieldProtocol';
 
@@ -95,7 +96,7 @@ function setup(options: { autoHideMs?: number; feedbackMs?: number } = {}) {
   const logs: string[] = [];
   const shortcuts = { bind: vi.fn(), unbind: vi.fn() };
   const settings: { value: Settings } = {
-    value: { afterCapture: 'hud', historyDays: 30 },
+    value: { ...DEFAULT_SETTINGS },
   };
   const hud = new HudManager({
     settings: { get: () => ({ ...settings.value }) },
@@ -246,7 +247,7 @@ describe('HudManager 展示', () => {
 
   it('afterCapture 不是 hud 时不展示', async () => {
     const { hud, surface, settings } = setup();
-    settings.value = { afterCapture: 'editor', historyDays: 30 };
+    settings.value = { ...DEFAULT_SETTINGS, afterCapture: 'editor' };
     await hud.show('/tmp/a.png', 7);
     expect(hud.visible).toBe(false);
     expect(surface.shows).toHaveLength(0);

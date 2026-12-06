@@ -9,6 +9,17 @@ import { editorPage, hook } from './harness';
 const TEST_DATA_DIR = join(tmpdir(), 'snapmate-e2e');
 const SETTINGS_FILE = join(TEST_DATA_DIR, 'settings.json');
 
+/** 与 main 的 DEFAULT_SETTINGS 对齐;每个用例只写出自己关心的差异 */
+const DEFAULTS = {
+  afterCapture: 'hud',
+  historyDays: 30,
+  recordMic: false,
+  recordCamera: false,
+  recordClicks: false,
+  recordKeys: false,
+} as const;
+const defaults = (patch: Record<string, unknown> = {}) => ({ ...DEFAULTS, ...patch });
+
 interface SettingsPageHook {
   snapmate: {
     historyList(): Promise<Array<{ id: string; path: string }>>;
@@ -61,12 +72,9 @@ test('设置:点「7 天」→ 返回新值并原子落盘', async ({ app }) => 
 
   await expect
     .poll(() => hook(app, 'getSettings'))
-    .toEqual({ afterCapture: 'hud', historyDays: 7 });
+    .toEqual(defaults({ historyDays: 7 }));
   await expect(win.locator('#history-days button[aria-checked="true"]')).toHaveText('7 天');
-  expect(JSON.parse(await readFile(SETTINGS_FILE, 'utf8'))).toEqual({
-    afterCapture: 'hud',
-    historyDays: 7,
-  });
+  expect(JSON.parse(await readFile(SETTINGS_FILE, 'utf8'))).toEqual(defaults({ historyDays: 7 }));
 });
 
 test('设置:缩短保留期立即清理过期历史(原文件删除)', async ({ app }) => {
@@ -82,10 +90,9 @@ test('设置:缩短保留期立即清理过期历史(原文件删除)', async ({
     // 把这条历史改成 10 天前,再把保留期从默认 30 天改到 7 天
     const tenDaysAgo = new Date(Date.now() - 10 * 24 * 3600 * 1000);
     await utimes(entry!.path, tenDaysAgo, tenDaysAgo);
-    expect(await hook(app, 'setSettings', { historyDays: 7 })).toEqual({
-      afterCapture: 'hud',
-      historyDays: 7,
-      });
+    expect(await hook(app, 'setSettings', { historyDays: 7 })).toEqual(
+      defaults({ historyDays: 7 }),
+    );
 
     await expect
       .poll(async () => (await historyList(editor)).some((item) => item.id === entry!.id))
@@ -98,14 +105,36 @@ test('设置:缩短保留期立即清理过期历史(原文件删除)', async ({
 
 test('设置:非法值被回落成默认,不抛', async ({ app }) => {
   await editorPage(app);
-  expect(await hook(app, 'setSettings', { historyDays: -5 })).toEqual({
-    afterCapture: 'hud',
-    historyDays: 30,
-  });
-  expect(await hook(app, 'getSettings')).toEqual({
-    afterCapture: 'hud',
-    historyDays: 30,
-  });
+  expect(await hook(app, 'setSettings', { historyDays: -5 })).toEqual(defaults());
+  expect(await hook(app, 'getSettings')).toEqual(defaults());
+});
+
+test('设置:录屏开关点击后写回 store 并落盘', async ({ app }) => {
+  const win = await openSettings(app);
+  await win.click('#record-camera');
+  await win.click('#record-clicks');
+  await win.click('#record-keys');
+
+  await expect
+    .poll(() => hook(app, 'getSettings'))
+    .toEqual(defaults({ recordCamera: true, recordClicks: true, recordKeys: true }));
+  await expect(win.locator('#record-camera')).toHaveAttribute('aria-checked', 'true');
+  expect(JSON.parse(await readFile(SETTINGS_FILE, 'utf8'))).toEqual(
+    defaults({ recordCamera: true, recordClicks: true, recordKeys: true }),
+  );
+
+  // 再点一次关掉,状态与磁盘同步回落
+  await win.click('#record-camera');
+  await expect(win.locator('#record-camera')).toHaveAttribute('aria-checked', 'false');
+  await expect
+    .poll(() => hook(app, 'getSettings'))
+    .toEqual(defaults({ recordClicks: true, recordKeys: true }));
+});
+
+test('设置:main 侧改录屏开关,页面跟着变', async ({ app }) => {
+  const win = await openSettings(app);
+  await hook(app, 'setSettings', { recordMic: true });
+  await expect(win.locator('#record-mic')).toHaveAttribute('aria-checked', 'true');
 });
 
 test('设置:重复打开是单例,窗口数不增加', async ({ app }) => {

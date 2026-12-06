@@ -55,6 +55,21 @@ function segment<T>(
   return { render };
 }
 
+/**
+ * 开关:没有“选一个”的语义,点击就是翻转。
+ * 状态同样只来自 store,失败时回到真实值。
+ */
+function toggle(root: HTMLButtonElement, onChoose: (value: boolean) => void) {
+  root.addEventListener('click', () => {
+    onChoose(root.getAttribute('aria-checked') !== 'true');
+  });
+  return {
+    render(value: boolean): void {
+      root.setAttribute('aria-checked', String(value));
+    },
+  };
+}
+
 const afterCapture = segment<'hud' | 'editor'>(
   document.querySelector<HTMLDivElement>('#after-capture')!,
   [
@@ -76,6 +91,23 @@ const historyDays = segment<number>(
   (value) => void update({ historyDays: value }),
 );
 
+const recordMic = toggle(
+  document.querySelector<HTMLButtonElement>('#record-mic')!,
+  (value) => void update({ recordMic: value }),
+);
+const recordCamera = toggle(
+  document.querySelector<HTMLButtonElement>('#record-camera')!,
+  (value) => void update({ recordCamera: value }),
+);
+const recordClicks = toggle(
+  document.querySelector<HTMLButtonElement>('#record-clicks')!,
+  (value) => void update({ recordClicks: value }),
+);
+const recordKeys = toggle(
+  document.querySelector<HTMLButtonElement>('#record-keys')!,
+  (value) => void update({ recordKeys: value }),
+);
+
 function showError(message: string): void {
   errorEl.textContent = message;
   errorEl.hidden = false;
@@ -89,6 +121,10 @@ function clearError(): void {
 function render(settings: Settings): void {
   afterCapture.render(settings.afterCapture);
   historyDays.render(settings.historyDays);
+  recordMic.render(settings.recordMic);
+  recordCamera.render(settings.recordCamera);
+  recordClicks.render(settings.recordClicks);
+  recordKeys.render(settings.recordKeys);
 }
 
 async function update(patch: Partial<Settings>): Promise<void> {

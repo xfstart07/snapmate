@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, test } from './harness';
+import { expect, pageWithUrl, test } from './harness';
 import { editorPage, hook, skipWithoutScreenAccess } from './harness';
 
 /** 等某个页面路径的窗口出现 */
@@ -77,5 +77,105 @@ test('录屏:区域选择 → 控制条计时 → 停止落盘 MP4 → 导出 GI
   expect(header.subarray(0, 3).toString('latin1')).toBe('GIF');
 
   // 主进程零未捕获异常(teardown 会再断言一次)
+  expect(await hook(app, 'mainErrors')).toEqual([]);
+});
+
+
+test('录屏:摄像头气泡与点击/按键高亮随录制出现', async ({ app }) => {
+  test.setTimeout(90_000);
+  await editorPage(app);
+  await skipWithoutScreenAccess(app);
+  await hook(app, 'setSettings', {
+    recordCamera: true,
+    recordClicks: true,
+    recordKeys: true,
+  });
+
+  await hook(app, 'recordRegion');
+  const overlay = await app.waitForEvent('window');
+  await overlay.waitForSelector('#bg');
+  await overlay.mouse.move(300, 300);
+  await overlay.mouse.down();
+  await overlay.mouse.move(800, 600, { steps: 5 });
+  await overlay.mouse.up();
+
+  // 两个叠加层都必须在录制开始前上屏(SCK 才能枚举到并 --keep 保留)
+  const camera = await pageWithUrl(app, '/renderer/camera/');
+  const input = await pageWithUrl(app, '/renderer/input/');
+  await expect
+    .poll(
+      () =>
+        camera.evaluate(() => {
+          const video = document.querySelector('#cam') as HTMLVideoElement;
+          const canvas = document.querySelector('#view') as HTMLCanvasElement;
+          const fallback = document.querySelector('#fallback') as HTMLDivElement;
+          const ctx = canvas.getContext('2d')!;
+          const center = ctx.getImageData(320, 320, 1, 1).data;
+          const corner = ctx.getImageData(2, 2, 1, 1).data;
+          return {
+            state: (window as unknown as { __snapmateCamera: { state(): string } }).__snapmateCamera
+              .state(),
+            videoWidth: video.videoWidth,
+            fallbackHidden: fallback.hidden,
+            bodyBg: getComputedStyle(document.body).backgroundColor,
+            centerAlpha: center[3],
+            cornerAlpha: corner[3],
+          };
+        }),
+      { timeout: 15000 },
+    )
+    .toEqual({
+      state: 'live',
+      videoWidth: 640,
+      fallbackHidden: true,
+      bodyBg: 'rgba(0, 0, 0, 0)',
+      centerAlpha: 255,
+      cornerAlpha: 0,
+    });
+
+  const control = await windowWithPath(app, '/recorder/');
+  await control.waitForSelector('#time');
+
+  // 输入助手需要系统辅助功能信任,e2e 里直接走同一条 IPC 把事件喂给叠加层渲染
+  await app.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows().find((item) =>
+      item.webContents.getURL().includes('/renderer/input/'),
+    );
+    win?.webContents.send('recording:input', { kind: 'click', x: 160, y: 120, button: 'left' });
+    win?.webContents.send('recording:input', { kind: 'key', key: 'K', mods: ['cmd'] });
+  });
+  await expect
+    .poll(() =>
+      input.evaluate(
+        () => (window as unknown as { __snapmateInput: { stat(): unknown } }).__snapmateInput.stat(),
+      ),
+    )
+    .toEqual({ rings: 1, key: '⌘K' });
+
+  await control.locator('#stop').click();
+  const result = await windowWithPath(app, '/recording/');
+  await result.waitForSelector('#video');
+  await result.waitForFunction(
+    () => {
+      const v = document.querySelector('#video');
+      return v !== null && v.readyState >= 2 && Number.isFinite(v.duration) && v.duration > 0;
+    },
+    undefined,
+    { timeout: 15000 },
+  );
+  const info = await result.evaluate(() => {
+    const v = document.querySelector('#video') as HTMLVideoElement;
+    return { width: v.videoWidth, height: v.videoHeight };
+  });
+  expect(info.width).toBe(1000);
+  expect(info.height).toBe(600);
+
+  // 停止后叠加层必须收干净,不能留在屏幕上
+  await expect
+    .poll(async () => (await app.windows()).some((w) => w.url().includes('/renderer/input/')))
+    .toBe(false);
+  await expect
+    .poll(async () => (await app.windows()).some((w) => w.url().includes('/renderer/camera/')))
+    .toBe(false);
   expect(await hook(app, 'mainErrors')).toEqual([]);
 });

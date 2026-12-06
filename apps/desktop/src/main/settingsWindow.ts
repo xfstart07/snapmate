@@ -15,7 +15,7 @@ export function openSettingsWindow(): BrowserWindow {
   }
   const win = new BrowserWindow({
     width: 520,
-    height: 250,
+    height: 600,
     resizable: false,
     minimizable: false,
     maximizable: false,
