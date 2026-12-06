@@ -126,7 +126,8 @@ test('编号:单击落点,拖动生成引线箭头', async ({ app }) => {
   const editor = await editorWithRegionCapture(app);
   await editor.click('#tb-counter');
 
-  await canvasDrag(editor, 0.2, 0.2, 0.2, 0.2);
+  // 手抖几像素仍算单击;超过阈值才生成引线箭头
+  await canvasDrag(editor, 0.2, 0.2, 0.202, 0.202);
   await canvasDrag(editor, 0.3, 0.3, 0.6, 0.6);
 
   const counters = (await editorDoc(editor)).shapes.filter((s) => s.kind === 'counter');

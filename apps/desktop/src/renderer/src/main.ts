@@ -2102,7 +2102,9 @@ el.canvas.addEventListener('pointerdown', (e) => {
 });
 
 el.canvas.addEventListener('pointermove', (e) => {
-  if (!dragging || !store) return;
+  // 拖拽期间只认按下的指针:窗口出现/移动时,系统会把物理光标所在位置补一条
+  // buttons=0 的 pointermove,它不属于这次拖拽,混进来会把形状拉到一个无关的点
+  if (!dragging || !store || e.buttons === 0) return;
   const pos = imagePos(e);
   if (tool === 'select' && moving) {
     const dx = pos.x - moving.start.x;
@@ -2118,8 +2120,13 @@ el.canvas.addEventListener('pointermove', (e) => {
     const anchor = { x: cropDraft.x, y: cropDraft.y };
     cropDraft = normalizeRect(anchor, pos);
   } else if (tool === 'counter' && draft?.kind === 'counter') {
-    if (draft.points.length < 2) draft.points.push(pos);
-    else draft.points[1] = pos;
+    // 与选区移动同一阈值:手抖几像素仍算单击,不生成引线
+    const origin = draft.points[0];
+    if (draft.points.length < 2) {
+      if (Math.hypot(pos.x - origin.x, pos.y - origin.y) > dragSlop()) draft.points.push(pos);
+    } else {
+      draft.points[1] = pos;
+    }
   } else if (tool === 'pencil' || tool === 'highlighter') {
     // 手写/荧光笔用合并事件:一帧内的中间采样点都收进来,快速划动不会断成折线
     const coalesced = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
