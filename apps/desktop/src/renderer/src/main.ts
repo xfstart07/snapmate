@@ -15,6 +15,21 @@ import {
 } from '@snapmate/annotator';
 import type { CaptureMode, SnapmateBridge } from '@snapmate/shared';
 import { iconSvg, type IconName } from '../shared/icons';
+import {
+  FONT_CHOICES,
+  MAX_FONT_SIZE,
+  MIN_FONT_SIZE,
+  PALETTE,
+  SHAPE_TOOLS,
+  STROKE_WIDTH_COUNT,
+  TOOL_SETTINGS_KEY,
+  defaultToolSettings,
+  fontStack,
+  parseToolSettings,
+  serializeToolSettings,
+  type ShapeTool,
+  type ToolSettings,
+} from './toolSettings';
 
 declare global {
   interface Window {
@@ -64,16 +79,6 @@ const CAPTURE_MODE_ITEMS: Array<{
   { mode: 'recording', label: '录制', icon: 'record', key: '⇧⌘5' },
 ];
 
-const PALETTE = [
-  '#ff453a',
-  '#ff9f0a',
-  '#ffd60a',
-  '#32d74b',
-  '#64d2ff',
-  '#bf5af2',
-  '#ffffff',
-];
-
 const $ = <T extends HTMLElement>(sel: string): T =>
   document.querySelector<T>(sel)!;
 
@@ -99,23 +104,45 @@ const el = {
 let store: EditorStore | null = null;
 let images = new Map<string, HTMLImageElement>();
 let tool: Tool = 'arrow';
-let colorIdx = 0;
-let widthIdx = 1;
+let settings: ToolSettings = loadToolSettings();
 let counter = 1;
 let draft: Shape | null = null;
 let cropDraft: Rect | null = null;
-let fontSize = 32;
 let widths = [2, 4, 8];
 let renderQueued = false;
 
 const snap = window.snapmate;
 const isTest = snap.testMode === true;
 
+function loadToolSettings(): ToolSettings {
+  try {
+    return parseToolSettings(localStorage.getItem(TOOL_SETTINGS_KEY));
+  } catch {
+    return defaultToolSettings();
+  }
+}
+
+/** 记住上次是增强,不是关键路径:localStorage 不可用时静默降级 */
+function persistSettings(): void {
+  try {
+    localStorage.setItem(TOOL_SETTINGS_KEY, serializeToolSettings(settings));
+  } catch {
+    // 隐私模式或配额满:本次会话仍然生效
+  }
+}
+
 function color(): string {
-  return PALETTE[colorIdx];
+  return settings.color;
+}
+function isShapeTool(value: Tool): value is ShapeTool {
+  return (SHAPE_TOOLS as readonly string[]).includes(value);
 }
 function strokeWidth(): number {
-  return widths[widthIdx];
+  const slot = isShapeTool(tool) ? settings.strokeWidthIdx[tool] : 1;
+  return widths[slot] ?? widths[1];
+}
+function textFont(): string {
+  return fontStack(settings.text.fontId);
 }
 
 /* ---------- 渲染 ---------- */
@@ -398,53 +425,169 @@ function sep(): HTMLDivElement {
   return d;
 }
 
-function buildToolOptions(): void {
-  el.toolOptions.innerHTML = '';
+type OptionKind = 'color' | 'width' | 'text' | 'counter';
+
+/** 每个工具显示哪些属性;effects 的属性等下一批补,先不摆无效控件 */
+const TOOL_OPTIONS: Record<Tool, OptionKind[]> = {
+  arrow: ['color', 'width'],
+  rect: ['color', 'width'],
+  ellipse: ['color', 'width'],
+  line: ['color', 'width'],
+  pencil: ['color', 'width'],
+  highlighter: ['color', 'width'],
+  text: ['color', 'text'],
+  counter: ['color', 'counter'],
+  blur: [],
+  pixelate: [],
+  spotlight: [],
+  crop: [],
+};
+
+function optionLabel(text: string): HTMLSpanElement {
+  const span = document.createElement('span');
+  span.className = 'opt-label';
+  span.textContent = text;
+  return span;
+}
+
+function buildColorOptions(): HTMLDivElement {
   const swatches = document.createElement('div');
   swatches.className = 'swatches';
   PALETTE.forEach((c, i) => {
     const s = document.createElement('button');
+    s.type = 'button';
     s.className = 'swatch';
     s.id = `sw-${i}`;
     s.style.background = c;
     s.dataset.tip = c;
     s.addEventListener('click', () => {
-      colorIdx = i;
+      settings.color = c;
+      persistSettings();
       requestRender();
     });
     swatches.appendChild(s);
   });
-  el.toolOptions.appendChild(swatches);
+  return swatches;
+}
 
+function buildWidthOptions(): HTMLDivElement {
   const widthsRow = document.createElement('div');
   widthsRow.className = 'widths';
-  widths.forEach((w, i) => {
+  for (let i = 0; i < STROKE_WIDTH_COUNT; i += 1) {
     const b = document.createElement('button');
+    b.type = 'button';
     b.className = 'width-opt';
     b.id = `wd-${i}`;
     const bar = document.createElement('i');
     bar.style.height = `${2 + i * 3}px`;
     bar.style.width = `${12 + i * 3}px`;
     b.appendChild(bar);
-    b.dataset.tip = `${w}px`;
+    b.dataset.tip = `线宽 ${i + 1}`;
     b.addEventListener('click', () => {
-      widthIdx = i;
+      if (!isShapeTool(tool)) return;
+      settings.strokeWidthIdx[tool] = i;
+      persistSettings();
       requestRender();
     });
     widthsRow.appendChild(b);
+  }
+  return widthsRow;
+}
+
+function buildSizeRange(
+  id: string,
+  value: number,
+  onChange: (value: number) => void,
+): HTMLDivElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'opt-range';
+  const input = document.createElement('input');
+  input.type = 'range';
+  input.id = id;
+  input.min = String(MIN_FONT_SIZE);
+  input.max = String(MAX_FONT_SIZE);
+  input.step = '1';
+  input.value = String(value);
+  const out = document.createElement('span');
+  out.className = 'opt-value';
+  out.textContent = String(value);
+  input.addEventListener('input', () => {
+    const next = Number(input.value);
+    out.textContent = String(next);
+    onChange(next);
+    requestRender();
   });
-  el.toolOptions.appendChild(widthsRow);
+  wrap.append(input, out);
+  return wrap;
+}
+
+function buildTextOptions(): HTMLDivElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'opt-group';
+  wrap.append(optionLabel('字体'));
+  const select = document.createElement('select');
+  select.className = 'opt-select';
+  select.id = 'opt-font';
+  for (const face of FONT_CHOICES) {
+    const option = document.createElement('option');
+    option.value = face.id;
+    option.textContent = face.label;
+    select.appendChild(option);
+  }
+  select.value = settings.text.fontId;
+  select.addEventListener('change', () => {
+    const face = FONT_CHOICES.find((item) => item.id === select.value);
+    if (!face) return;
+    settings.text.fontId = face.id;
+    persistSettings();
+    requestRender();
+  });
+  wrap.appendChild(select);
+  wrap.append(optionLabel('字号'));
+  wrap.appendChild(
+    buildSizeRange('opt-font-size', settings.text.fontSize, (value) => {
+      settings.text.fontSize = value;
+      persistSettings();
+    }),
+  );
+  return wrap;
+}
+
+function buildCounterOptions(): HTMLDivElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'opt-group';
+  wrap.append(optionLabel('尺寸'));
+  wrap.appendChild(
+    buildSizeRange('opt-counter-size', settings.counter.fontSize, (value) => {
+      settings.counter.fontSize = value;
+      persistSettings();
+    }),
+  );
+  return wrap;
+}
+
+function buildToolOptions(): void {
+  el.toolOptions.innerHTML = '';
+  for (const kind of TOOL_OPTIONS[tool]) {
+    if (kind === 'color') el.toolOptions.appendChild(buildColorOptions());
+    else if (kind === 'width') el.toolOptions.appendChild(buildWidthOptions());
+    else if (kind === 'text') el.toolOptions.appendChild(buildTextOptions());
+    else el.toolOptions.appendChild(buildCounterOptions());
+  }
+  updateUiState();
 }
 
 function updateUiState(): void {
   for (const b of el.toolbar.querySelectorAll<HTMLButtonElement>('[data-tool]')) {
     b.classList.toggle('active', b.dataset.tool === tool);
   }
+  const colorIndex = (PALETTE as readonly string[]).indexOf(settings.color);
   for (const b of el.toolOptions.querySelectorAll<HTMLButtonElement>('.swatch')) {
-    b.classList.toggle('active', b.id === `sw-${colorIdx}`);
+    b.classList.toggle('active', b.id === `sw-${colorIndex}`);
   }
+  const widthSlot = isShapeTool(tool) ? settings.strokeWidthIdx[tool] : -1;
   for (const b of el.toolOptions.querySelectorAll<HTMLButtonElement>('.width-opt')) {
-    b.classList.toggle('active', b.id === `wd-${widthIdx}`);
+    b.classList.toggle('active', b.id === `wd-${widthSlot}`);
   }
   const undoB = $<HTMLButtonElement>('#tb-undo');
   const redoB = $<HTMLButtonElement>('#tb-redo');
@@ -453,7 +596,7 @@ function updateUiState(): void {
     redoB.disabled = !store.canRedo();
   }
   el.canvas.dataset.tool = tool;
-  el.toolOptions.hidden = tool === 'crop' || !store;
+  el.toolOptions.hidden = el.toolOptions.childElementCount === 0 || tool === 'crop' || !store;
   const activeBg = activeBgId();
   for (const chip of el.bgPanel.querySelectorAll<HTMLButtonElement>('.bg-chip')) {
     chip.classList.toggle('active', chip.id === `bg-${activeBg}`);
@@ -546,11 +689,9 @@ async function loadIntoEditor(path: string): Promise<void> {
   draft = null;
   cropDraft = null;
 
-  // 标注尺寸随图像分辨率自适应(4K 图上 3px 的线看不见)
+  // 线宽随图像分辨率自适应(4K 图上 3px 的线看不见);具体选哪一档由用户记忆决定
   const base = Math.max(2, Math.round(size.width / 960));
   widths = [base, base * 2, base * 4];
-  fontSize = Math.round(size.width / 30);
-  widthIdx = Math.min(1, widths.length - 1);
 
   el.empty.hidden = true;
   el.stage.hidden = false;
@@ -590,7 +731,6 @@ function beginDraft(pos: { x: number; y: number }): void {
     points: [pos, pos],
     color: color(),
     strokeWidth: strokeWidth(),
-    fontSize,
   };
   if (tool === 'pencil' || tool === 'highlighter') shape.points = [pos];
   draft = shape;
@@ -646,7 +786,7 @@ el.canvas.addEventListener('pointerdown', (e) => {
         kind: 'counter',
         points: [pos],
         color: color(),
-        fontSize,
+        fontSize: settings.counter.fontSize,
         counterValue: counter,
       },
     });
@@ -692,10 +832,12 @@ el.canvas.addEventListener('pointerup', (e) => {
 /* ---------- 文字输入 ---------- */
 function openTextEntry(pos: { x: number; y: number }): void {
   const { left, top } = cssFromImage(pos.x, pos.y);
-  const cssSize = fontSize * (el.canvas.getBoundingClientRect().width / el.canvas.width);
+  const cssSize =
+    settings.text.fontSize * (el.canvas.getBoundingClientRect().width / el.canvas.width);
   el.textEntry.style.left = `${left}px`;
   el.textEntry.style.top = `${top}px`;
   el.textEntry.style.fontSize = `${Math.max(12, cssSize)}px`;
+  el.textEntry.style.fontFamily = textFont();
   el.textEntry.hidden = false;
   el.textEntry.dataset.at = `${pos.x},${pos.y}`;
   el.textEntry.value = '';
@@ -718,7 +860,8 @@ el.textEntry.addEventListener('keydown', (e) => {
           points: [{ x, y }],
           text,
           color: color(),
-          fontSize,
+          fontSize: settings.text.fontSize,
+          fontFamily: textFont(),
         },
       });
       requestRender();
@@ -845,6 +988,7 @@ function setTool(next: Tool): void {
   closeTextEntry();
   bgOpen = false;
   el.bgPanel.hidden = true;
+  buildToolOptions();
   requestRender();
 }
 
@@ -925,6 +1069,7 @@ if (isTest) {
   window.__snapmateEditor = {
     doc: () => store?.doc ?? null,
     tool: () => tool,
+    settings: () => settings,
     save: () => doSave(),
     copy: async () => {
       await doCopy();

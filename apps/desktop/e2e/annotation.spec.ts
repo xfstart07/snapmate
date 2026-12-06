@@ -72,6 +72,47 @@ test('撤销重做与调色板', async ({ app }) => {
   expect((await editorDoc(editor)).shapes.at(-1)?.color).toBe('#32d74b');
 });
 
+test('工具默认值:字体/字号可调,线宽按工具槽位记忆', async ({ app }) => {
+  const editor = await editorWithRegionCapture(app);
+
+  // 文字:换字体、字号后再输入,文档里带的是新属性
+  await editor.click('#tb-text');
+  await editor.selectOption('#opt-font', 'menlo');
+  await editor.locator('#opt-font-size').evaluate((input: HTMLInputElement) => {
+    input.value = '64';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await canvasDrag(editor, 0.3, 0.3, 0.3, 0.3);
+  await editor.keyboard.type('font');
+  await editor.keyboard.press('Enter');
+
+  const text = (await editorDoc(editor)).shapes.at(-1)!;
+  expect(text.fontSize).toBe(64);
+  expect(text.fontFamily).toContain('Menlo');
+
+  // 线宽是每个工具自己的槽位:箭头 2 档,矩形 0 档
+  await editor.click('#tb-arrow');
+  await editor.click('#wd-2');
+  await editor.click('#tb-rect');
+  await editor.click('#wd-0');
+  const remembered = await editorHook(editor, 'settings');
+  expect(remembered.strokeWidthIdx.arrow).toBe(2);
+  expect(remembered.strokeWidthIdx.rect).toBe(0);
+
+  // 切回箭头:显示的是箭头自己的 2 档,不被矩形覆盖
+  await editor.click('#tb-arrow');
+  await expect(editor.locator('#wd-2')).toHaveClass(/active/);
+
+  // 重新加载页面:localStorage 里的默认值仍在
+  await editor.reload();
+  await editor.waitForFunction(
+    () => Boolean((window as unknown as { __snapmateEditor?: unknown }).__snapmateEditor),
+  );
+  const persisted = await editorHook(editor, 'settings');
+  expect(persisted.text.fontId).toBe('menlo');
+  expect(persisted.strokeWidthIdx.arrow).toBe(2);
+});
+
 test('裁剪:框选 → 应用 → 画布变为裁剪尺寸', async ({ app }) => {
   const editor = await editorWithRegionCapture(app);
 

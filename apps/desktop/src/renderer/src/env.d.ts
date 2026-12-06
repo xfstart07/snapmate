@@ -1,5 +1,6 @@
 import type { Doc } from '@snapmate/annotator';
 import type { SnapmateBridge } from '@snapmate/shared';
+import type { ToolSettings } from './toolSettings';
 
 declare module '*.css';
 
@@ -9,6 +10,8 @@ declare global {
     __snapmateEditor?: {
       doc(): Doc | null;
       tool(): string;
+      /** 当前工具默认值(颜色/线宽槽位/字体/字号) */
+      settings(): ToolSettings;
       save(): Promise<{ path: string }>;
       copy(): Promise<void>;
       /** Quick Access 暂存图路径;还没渲染好时为 null */

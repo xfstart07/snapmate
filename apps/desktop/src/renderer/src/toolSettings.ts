@@ -1,0 +1,119 @@
+/** 编辑器工具默认值:颜色、各形状工具的线宽槽位、文字/计数器字号与字体。 */
+
+export const PALETTE = [
+  '#ff453a',
+  '#ff9f0a',
+  '#ffd60a',
+  '#32d74b',
+  '#64d2ff',
+  '#bf5af2',
+  '#ffffff',
+] as const;
+
+export type ShapeTool = 'arrow' | 'rect' | 'ellipse' | 'line' | 'pencil' | 'highlighter';
+export const SHAPE_TOOLS: readonly ShapeTool[] = [
+  'arrow',
+  'rect',
+  'ellipse',
+  'line',
+  'pencil',
+  'highlighter',
+];
+
+export const FONT_CHOICES = [
+  { id: 'system', label: '系统默认', stack: '-apple-system, BlinkMacSystemFont, sans-serif' },
+  { id: 'pingfang', label: '苹方', stack: '"PingFang SC", sans-serif' },
+  { id: 'songti', label: '宋体', stack: '"Songti SC", serif' },
+  { id: 'kaiti', label: '楷体', stack: '"Kaiti SC", serif' },
+  { id: 'menlo', label: 'Menlo', stack: 'Menlo, monospace' },
+] as const;
+export type FontId = (typeof FONT_CHOICES)[number]['id'];
+
+export function fontStack(id: FontId): string {
+  return FONT_CHOICES.find((f) => f.id === id)?.stack ?? FONT_CHOICES[0].stack;
+}
+
+export const STROKE_WIDTH_COUNT = 3;
+export const DEFAULT_TEXT_SIZE = 32;
+export const DEFAULT_COUNTER_SIZE = 24;
+export const MIN_FONT_SIZE = 10;
+export const MAX_FONT_SIZE = 160;
+
+export interface ToolSettings {
+  /** 全工具共享上一次颜色(与视频里「同步属性」一致) */
+  color: string;
+  /** 每个形状工具记住自己的线宽槽位(工具槽位记忆) */
+  strokeWidthIdx: Record<ShapeTool, number>;
+  text: { fontSize: number; fontId: FontId };
+  counter: { fontSize: number };
+}
+
+export function defaultToolSettings(): ToolSettings {
+  return {
+    color: PALETTE[0],
+    strokeWidthIdx: { arrow: 1, rect: 1, ellipse: 1, line: 1, pencil: 1, highlighter: 1 },
+    text: { fontSize: DEFAULT_TEXT_SIZE, fontId: 'system' },
+    counter: { fontSize: DEFAULT_COUNTER_SIZE },
+  };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function intIn(value: unknown, min: number, max: number, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(value)));
+}
+
+/** 磁盘/ localStorage 里的值不可信:逐字段校验,坏字段回默认,不整体丢弃。 */
+export function sanitizeToolSettings(raw: unknown): ToolSettings {
+  const d = defaultToolSettings();
+  if (!isRecord(raw)) return d;
+
+  const color =
+    typeof raw.color === 'string' && (PALETTE as readonly string[]).includes(raw.color)
+      ? raw.color
+      : d.color;
+
+  const widths = isRecord(raw.strokeWidthIdx) ? raw.strokeWidthIdx : {};
+  const strokeWidthIdx = { ...d.strokeWidthIdx };
+  for (const t of SHAPE_TOOLS) {
+    strokeWidthIdx[t] = intIn(widths[t], 0, STROKE_WIDTH_COUNT - 1, d.strokeWidthIdx[t]);
+  }
+
+  const text = isRecord(raw.text) ? raw.text : {};
+  const fontId =
+    typeof text.fontId === 'string' && FONT_CHOICES.some((f) => f.id === text.fontId)
+      ? (text.fontId as FontId)
+      : d.text.fontId;
+
+  const counter = isRecord(raw.counter) ? raw.counter : {};
+
+  return {
+    color,
+    strokeWidthIdx,
+    text: {
+      fontSize: intIn(text.fontSize, MIN_FONT_SIZE, MAX_FONT_SIZE, d.text.fontSize),
+      fontId,
+    },
+    counter: {
+      fontSize: intIn(counter.fontSize, MIN_FONT_SIZE, MAX_FONT_SIZE, d.counter.fontSize),
+    },
+  };
+}
+
+export const TOOL_SETTINGS_KEY = 'snapmate.editor.tools.v1';
+
+export function parseToolSettings(json: string | null): ToolSettings {
+  if (!json) return defaultToolSettings();
+  try {
+    return sanitizeToolSettings(JSON.parse(json));
+  } catch {
+    return defaultToolSettings();
+  }
+}
+
+export function serializeToolSettings(settings: ToolSettings): string {
+  return JSON.stringify(settings);
+}

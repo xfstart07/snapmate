@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { CaptureSource, HudAction, ScrollAction, Settings } from '@snapmate/shared';
 import type { HudState } from '../src/main/hud';
 import type { PostedEvent } from '../src/main/shieldProtocol';
+import type { ToolSettings } from '../src/renderer/src/toolSettings';
 
 /**
  * e2e 公共夹具:真实 Electron 产物 + 主进程测试钩子。
@@ -120,6 +121,8 @@ export interface EditorDoc {
 export interface EditorHook {
   doc(): EditorDoc | null;
   tool(): string;
+  /** 当前工具默认值(颜色/线宽槽位/字体/字号) */
+  settings(): ToolSettings;
   /** 保存为文件;取消返回空路径 */
   save(): Promise<{ path: string }>;
   copy(): Promise<void>;

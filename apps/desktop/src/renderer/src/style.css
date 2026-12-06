@@ -297,6 +297,47 @@
   background: currentColor;
 }
 
+/* 上下文属性:文字/计数器的字体、字号等 */
+.opt-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.opt-label {
+  font-size: 11px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.opt-select {
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel-solid);
+  color: var(--text);
+  font-size: 12px;
+  padding: 0 6px;
+}
+.opt-select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.opt-range {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.opt-range input[type='range'] {
+  width: 92px;
+  accent-color: var(--tool-accent);
+}
+.opt-value {
+  min-width: 24px;
+  text-align: right;
+  font-size: 12px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------- 底部动作区 ---------- */
 #actions {
   position: fixed;

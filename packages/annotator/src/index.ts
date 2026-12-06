@@ -55,6 +55,8 @@ export interface Shape {
   text?: string;
   /** 文本/计数器的字号(文档单位);缺省用渲染层常量 */
   fontSize?: number;
+  /** 文本字体栈;缺省用系统字体 */
+  fontFamily?: string;
   color?: string;
   strokeWidth?: number;
   counterValue?: number;

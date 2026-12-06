@@ -81,6 +81,7 @@ export interface Ctx2D {
 const DEFAULT_COLOR = '#ff453a';
 const DEFAULT_STROKE_WIDTH = 3;
 const TEXT_FONT_SIZE = 16;
+const DEFAULT_TEXT_FONT = '-apple-system, BlinkMacSystemFont, sans-serif';
 const SPOTLIGHT_DIM = 'rgba(8, 10, 14, 0.68)';
 
 const EFFECT_KINDS = new Set<Shape['kind']>(['blur', 'pixelate', 'spotlight']);
@@ -195,7 +196,7 @@ export function drawShape(ctx: Ctx2D, s: Shape): void {
     }
     case 'text': {
       const fontSize = s.fontSize ?? TEXT_FONT_SIZE;
-      ctx.font = `${fontSize}px -apple-system, sans-serif`;
+      ctx.font = `${fontSize}px ${s.fontFamily ?? DEFAULT_TEXT_FONT}`;
       ctx.textBaseline = 'top';
       ctx.fillText(s.text ?? '', pts[0].x, pts[0].y);
       break;
@@ -206,7 +207,7 @@ export function drawShape(ctx: Ctx2D, s: Shape): void {
       ctx.arc(pts[0].x, pts[0].y, r, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
-      ctx.font = `bold ${s.fontSize ?? TEXT_FONT_SIZE}px -apple-system, sans-serif`;
+      ctx.font = `bold ${s.fontSize ?? TEXT_FONT_SIZE}px ${s.fontFamily ?? DEFAULT_TEXT_FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(String(s.counterValue ?? 1), pts[0].x, pts[0].y);
