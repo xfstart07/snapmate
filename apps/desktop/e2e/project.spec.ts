@@ -81,6 +81,17 @@ test('工程:标注与背景存成 .snapmate,重开继续编辑', async ({ app }
     await expect
       .poll(() => editor.evaluate(() => window.__snapmateEditor!.doc()!.shapes.length))
       .toBe(before.shapes + 1);
+
+    // 菜单「保存工程…」的真实链路:main 发请求 → 编辑器把当前文档发回去 → 落盘
+    await app.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows().find((item) =>
+        item.webContents.getURL().includes('/renderer/index.html'),
+      );
+      win?.webContents.send('editor:save-project');
+    });
+    await expect
+      .poll(() => editor.locator('#toast').textContent())
+      .toContain('已保存工程');
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
