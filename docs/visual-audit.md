@@ -45,7 +45,7 @@ pnpm --filter snapmate-desktop visual:audit
 ## 当前差距(基线)
 
 - capture center:五种模式,缺定时/OCR,无尺寸输入、比例锁定与 retake
-- 编辑器:选择工具(选中/拖动/层级/删除/文字再编辑/选中即改属性)已落地;缺缩放与 Drag Me,工具条分组与动效待 M-90 收尾
+- 编辑器:选择/层级/属性编辑、工具条分组、100% 缩放、Drag Me、Done/分享占位已落地;余下是工具条细节与动效打磨
 - 背景:功能齐,网格与样张对照未做
 - HUD / 历史 / Pin / OCR:功能可用,视觉仍是 M-92 ~ M-94 重做前状态
 
@@ -56,7 +56,7 @@ pnpm --filter snapmate-desktop visual:audit
 | 界面 | 当前 | 差距 | 修复后 |
 |---|---|---|---|
 | capture center | `capture-center.png` | 5 模式;无定时/OCR、尺寸输入、比例锁定、retake | — |
-| editor | `editor.png` | 无缩放、Drag Me;工具条分组待 M-90 收尾 | — |
+| editor | `editor.png` | 工具条已分组;缩放/Done/分享占位已落地 | — |
 | editor-selection | `editor-selection.png` | 选择/层级/颜色线宽属性条已成形 | — |
 | editor-text-selection | `editor-text-selection.png` | 字体/字号/背景/圆角 + 颜色两行属性条 | — |
 | background | `background.png` | 网格与样张对照未做;参数齐全 | — |

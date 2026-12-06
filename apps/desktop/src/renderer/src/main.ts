@@ -110,6 +110,13 @@ const TOOLS: Array<{ id: Tool; icon: IconName; tip: string; key: string }> = [
   { id: 'spotlight', icon: 'spotlight', tip: '聚光灯', key: 'S' },
 ];
 
+/** 工具条按「选择 / 标注 / 修饰」分组;分隔线是给眼睛的,不是给代码的 */
+const TOOL_GROUPS: ReadonlyArray<ReadonlyArray<Tool>> = [
+  ['select'],
+  ['arrow', 'rect', 'ellipse', 'line', 'pencil', 'highlighter', 'text', 'counter'],
+  ['blur', 'pixelate', 'spotlight', 'magnifier'],
+];
+
 const CAPTURE_MODE_ITEMS: Array<{
   mode: CaptureMode;
   label: string;
@@ -163,6 +170,13 @@ let moving: { id: string; start: { x: number; y: number }; origin: Shape } | nul
 let propDraft: Shape | null = null;
 /** 正在二次编辑的文字 shape;提交时 updateShape 而不是 addShape */
 let editingTextId: string | null = null;
+/** 'fit' = 适应窗口;数字 = 画布显示比例(1 = 图像 1px 对屏幕 1px) */
+let zoom: 'fit' | number = 'fit';
+let zoomPill: HTMLDivElement | null = null;
+let zoomLabel: HTMLButtonElement | null = null;
+const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3];
+/** 上一次渲染属性条时的工具:只有切工具才播换场动画 */
+let lastOptionsTool: Tool | null = null;
 
 const snap = window.snapmate;
 const isTest = snap.testMode === true;
@@ -243,6 +257,7 @@ function render(): void {
   if (el.canvas.width !== out.width || el.canvas.height !== out.height) {
     el.canvas.width = out.width;
     el.canvas.height = out.height;
+    applyZoom();
   }
   const ctx = el.canvas.getContext('2d');
   if (!ctx) return;
@@ -338,12 +353,13 @@ function buildCaptureModes(): void {
 
 function buildToolbar(): void {
   el.toolbar.innerHTML = '';
-  for (const t of TOOLS) {
-    el.toolbar.appendChild(toolButton(t.id, t.icon, `${t.tip} ${t.key}`));
+  for (const group of TOOL_GROUPS) {
+    if (el.toolbar.childElementCount > 0) el.toolbar.appendChild(sep());
+    for (const id of group) {
+      const t = TOOLS.find((item) => item.id === id);
+      if (t) el.toolbar.appendChild(toolButton(t.id, t.icon, `${t.tip} ${t.key}`));
+    }
   }
-  el.toolbar.appendChild(sep());
-  el.toolbar.appendChild(actionButton('undo', '撤销 ⌘Z', () => undo(), 'tb-undo'));
-  el.toolbar.appendChild(actionButton('redo', '重做 ⇧⌘Z', () => redo(), 'tb-redo'));
   el.toolbar.appendChild(sep());
   el.toolbar.appendChild(toolButton('crop', 'crop', '裁剪 X'));
   const bgBtn = actionButton('backdrop', '背景', () => toggleBgPanel(), 'tb-bg');
@@ -353,19 +369,35 @@ function buildToolbar(): void {
   ocrBtn.appendChild(spin());
   el.toolbar.appendChild(ocrBtn);
   el.toolbar.appendChild(sep());
+  el.toolbar.appendChild(actionButton('undo', '撤销 ⌘Z', () => undo(), 'tb-undo'));
+  el.toolbar.appendChild(actionButton('redo', '重做 ⇧⌘Z', () => redo(), 'tb-redo'));
+  el.toolbar.appendChild(sep());
   const historyBtn = actionButton('history', '历史记录 ⌃⌘H', () => snap.openHistory(), 'tb-history');
   historyBtn.setAttribute('aria-label', '历史记录');
   el.toolbar.appendChild(historyBtn);
 
   buildToolOptions();
   buildBgPanel();
+  buildZoomControl();
   el.actions.innerHTML = '';
   el.actions.appendChild(dragHandle());
   el.actions.appendChild(actButton('copy', '复制', () => void doCopy(), 'act-copy', '复制 PNG  ⌘C'));
   el.actions.appendChild(actButton('pin', '贴图', () => void doPin(), 'act-pin', '钉在屏幕最前  ⌘P'));
+  // 分享默认关闭:入口先占位,真正的云端配置在 M-82 接入
+  const share = actButton(
+    'share',
+    '分享',
+    () => toast('分享默认关闭:在设置里配置云端后启用'),
+    'act-share',
+    '分享 · 未配置',
+  );
+  share.disabled = true;
+  el.actions.appendChild(share);
   const save = actButton('save', '保存', () => void doSave(), 'act-save', '保存为文件  ⌘S');
-  save.classList.add('primary');
   el.actions.appendChild(save);
+  const done = actButton('check', '完成', () => void doDone(), 'act-done', '复制并关闭  ⌘⏎');
+  done.classList.add('primary');
+  el.actions.appendChild(done);
 }
 
 /* ---------- OCR 提取文字 ---------- */
@@ -538,6 +570,61 @@ function sep(): HTMLDivElement {
   const d = document.createElement('div');
   d.className = 'tb-sep';
   return d;
+}
+
+/* ---------- 缩放 ---------- */
+function displayedScale(): number {
+  return el.canvas.width ? el.canvas.getBoundingClientRect().width / el.canvas.width : 1;
+}
+
+function applyZoom(): void {
+  const canvas = el.canvas;
+  if (!canvas.width) return;
+  if (zoom === 'fit') {
+    canvas.style.width = '';
+    canvas.style.height = '';
+  } else {
+    canvas.style.width = `${Math.round(canvas.width * zoom)}px`;
+    canvas.style.height = `${Math.round(canvas.height * zoom)}px`;
+  }
+  canvas.classList.toggle('zoomed', zoom !== 'fit');
+  el.wrap.classList.toggle('zoomed', zoom !== 'fit');
+  if (zoomLabel) zoomLabel.textContent = `${Math.round(displayedScale() * 100)}%`;
+}
+
+function setZoom(next: 'fit' | number): void {
+  zoom = next;
+  applyZoom();
+}
+
+function stepZoom(direction: 1 | -1): void {
+  const current = zoom === 'fit' ? displayedScale() : zoom;
+  const next =
+    direction > 0
+      ? ZOOM_STEPS.find((step) => step > current + 0.01)
+      : [...ZOOM_STEPS].reverse().find((step) => step < current - 0.01);
+  if (next !== undefined) setZoom(next);
+}
+
+function buildZoomControl(): void {
+  if (zoomPill) return;
+  const pill = document.createElement('div');
+  pill.id = 'zoom';
+  pill.className = 'glass';
+  pill.hidden = true;
+  const out = actionButton('zoomOut', '缩小 ⌘-', () => stepZoom(-1), 'zoom-out');
+  const label = document.createElement('button');
+  label.type = 'button';
+  label.id = 'zoom-reset';
+  label.className = 'zoom-pct';
+  label.dataset.tip = '适应窗口 / 100%';
+  label.addEventListener('click', () => setZoom(zoom === 'fit' ? 1 : 'fit'));
+  const into = actionButton('zoomIn', '放大 ⌘+', () => stepZoom(1), 'zoom-in');
+  for (const button of [out, label, into]) button.classList.add('tip-up');
+  pill.append(out, label, into);
+  document.body.appendChild(pill);
+  zoomPill = pill;
+  zoomLabel = label;
 }
 
 type OptionKind =
@@ -1160,6 +1247,12 @@ function buildToolOptions(): void {
     else el.toolOptions.appendChild(buildEffectOptions());
   }
   updateUiState();
+  if (lastOptionsTool !== null && lastOptionsTool !== tool) {
+    el.toolOptions.classList.remove('swap');
+    void el.toolOptions.offsetWidth; // 重启动画
+    el.toolOptions.classList.add('swap');
+  }
+  lastOptionsTool = tool;
 }
 
 function updateUiState(): void {
@@ -1632,9 +1725,12 @@ async function loadIntoEditor(path: string): Promise<void> {
   el.stage.hidden = false;
   el.toolbar.hidden = false;
   el.actions.hidden = false;
+  if (zoomPill) zoomPill.hidden = false;
+  zoom = 'fit';
   buildToolOptions();
   syncBgPanel();
   render();
+  applyZoom();
 }
 
 /* ---------- 指针 → 图像坐标 ---------- */
@@ -2007,6 +2103,17 @@ async function doSave(): Promise<{ path: string }> {
   }
 }
 
+/** 完成 = 复制最终画面并收起编辑器(CleanShot 的 Done) */
+async function doDone(): Promise<void> {
+  if (!store) return;
+  try {
+    await snap.exportCopy(await encodeDoc(store.doc));
+    window.close();
+  } catch (err) {
+    toast(`完成失败:${String(err)}`);
+  }
+}
+
 /** 贴的是标注后的样子,不是原图 */
 async function doPin(): Promise<void> {
   if (!store) return;
@@ -2082,6 +2189,26 @@ document.addEventListener('keydown', (e) => {
   if (meta && e.key.toLowerCase() === 's') {
     e.preventDefault();
     void doSave();
+    return;
+  }
+  if (meta && e.key === 'Enter') {
+    e.preventDefault();
+    void doDone();
+    return;
+  }
+  if (meta && (e.key === '=' || e.key === '+')) {
+    e.preventDefault();
+    stepZoom(1);
+    return;
+  }
+  if (meta && e.key === '-') {
+    e.preventDefault();
+    stepZoom(-1);
+    return;
+  }
+  if (meta && e.key === '0') {
+    e.preventDefault();
+    setZoom('fit');
     return;
   }
   if (meta && e.key.toLowerCase() === 'c') {

@@ -166,6 +166,12 @@
   position: relative;
   max-width: 100%;
   max-height: 100%;
+  /* 适应窗口时让投影完整露出;放大后才在舞台内部滚动 */
+  min-width: 0;
+  min-height: 0;
+}
+#canvasWrap.zoomed {
+  overflow: auto;
 }
 #canvas {
   max-width: 100%;
@@ -176,6 +182,10 @@
     0 0 0 1px rgba(24, 24, 40, 0.08),
     0 18px 50px rgba(31, 35, 75, 0.18);
   cursor: crosshair;
+}
+#canvas.zoomed {
+  max-width: none;
+  max-height: none;
 }
 #canvas[data-tool='crop'] {
   cursor: cell;
@@ -239,6 +249,16 @@
   from {
     opacity: 0;
     transform: translateX(-50%) translateY(-4px) scale(0.98);
+  }
+}
+/* 切工具时属性条换内容:轻微下沉淡入,告知"上下文变了" */
+#toolOptions.swap:not([hidden]) {
+  animation: options-swap 140ms var(--ease-out);
+}
+@keyframes options-swap {
+  from {
+    opacity: 0.55;
+    transform: translateX(-50%) translateY(-3px);
   }
 }
 .swatches {
@@ -440,6 +460,45 @@
 }
 
 /* ---------- 底部动作区 ---------- */
+#zoom {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 12px;
+  z-index: 20;
+}
+#zoom .tb {
+  width: 28px;
+  height: 28px;
+}
+#zoom .tb svg {
+  width: 16px;
+  height: 16px;
+}
+#zoom .zoom-pct {
+  min-width: 52px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+#zoom .zoom-pct:hover {
+  background: var(--hover);
+}
+#zoom .zoom-pct:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 #actions {
   position: fixed;
   right: 16px;
@@ -803,6 +862,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   #toolOptions:not([hidden]),
+  #toolOptions.swap:not([hidden]),
   #bgPanel:not([hidden]),
   #ocrPanel {
     animation: none;

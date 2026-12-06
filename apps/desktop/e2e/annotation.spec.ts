@@ -264,6 +264,43 @@ test('选择工具:选中/拖动/层级/删除/文字再编辑', async ({ app })
   expect((await editorDoc(editor)).shapes.find((s) => s.kind === 'text')?.fontSize).not.toBe(48);
 });
 
+test('缩放:适应窗口 / 100% / 放大缩小,分享默认关闭', async ({ app }) => {
+  const editor = await editorWithRegionCapture(app);
+  const width = await editor
+    .locator('#canvas')
+    .evaluate((c: HTMLCanvasElement) => c.width);
+
+  await expect(editor.locator('#act-share')).toBeDisabled();
+
+  // 适应窗口 → 100%:画布 1 图像像素 = 1 CSS 像素
+  await editor.click('#zoom-reset');
+  await expect(editor.locator('#zoom-reset')).toHaveText('100%');
+  let box = (await editor.locator('#canvas').boundingBox())!;
+  expect(Math.round(box.width)).toBe(width);
+
+  // 放大一档 → 125%
+  await editor.click('#zoom-in');
+  await expect(editor.locator('#zoom-reset')).toHaveText('125%');
+  box = (await editor.locator('#canvas').boundingBox())!;
+  expect(Math.round(box.width)).toBe(Math.round(width * 1.25));
+
+  // 快捷键 ⌘- 回到 100%,再点百分比回到适应窗口
+  await editor.keyboard.press('Meta+-');
+  await expect(editor.locator('#zoom-reset')).toHaveText('100%');
+  await editor.click('#zoom-reset');
+  await expect(editor.locator('#canvas')).not.toHaveClass(/zoomed/);
+});
+
+test('完成:复制最终画面并收起编辑器', async ({ app }) => {
+  const editor = await editorWithRegionCapture(app);
+  await editor.click('#tb-rect');
+  await canvasDrag(editor, 0.2, 0.2, 0.5, 0.5);
+
+  await editor.click('#act-done');
+  await expect.poll(() => editor.isClosed()).toBe(true);
+  await expectClipboardPng(app);
+});
+
 test('导出:保存落盘 + 复制进剪贴板', async ({ app }) => {
   const editor = await editorWithRegionCapture(app);
 
