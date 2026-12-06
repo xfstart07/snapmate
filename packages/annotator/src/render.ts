@@ -221,6 +221,26 @@ export function drawShape(ctx: Ctx2D, s: Shape): void {
     }
     case 'counter': {
       const r = (s.fontSize ?? TEXT_FONT_SIZE) * 0.8;
+      if (pts.length > 1) {
+        const target = pts[pts.length - 1];
+        const dx = target.x - pts[0].x;
+        const dy = target.y - pts[0].y;
+        const distance = Math.hypot(dx, dy);
+        if (distance > r + 4) {
+          const start = {
+            x: pts[0].x + (dx / distance) * r,
+            y: pts[0].y + (dy / distance) * r,
+          };
+          const width =
+            s.strokeWidth ?? Math.max(2, Math.round((s.fontSize ?? TEXT_FONT_SIZE) * 0.1));
+          ctx.lineWidth = width;
+          ctx.beginPath();
+          ctx.moveTo(start.x, start.y);
+          ctx.lineTo(target.x, target.y);
+          ctx.stroke();
+          arrowHead(start, target, width, ctx);
+        }
+      }
       ctx.beginPath();
       ctx.arc(pts[0].x, pts[0].y, r, 0, Math.PI * 2);
       ctx.fill();

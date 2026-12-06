@@ -602,6 +602,10 @@ function buildCounterOptions(): HTMLDivElement {
       persistSettings();
     }),
   );
+  const hint = document.createElement('span');
+  hint.className = 'opt-hint';
+  hint.textContent = '单击放置 · 拖动加箭头';
+  wrap.appendChild(hint);
   return wrap;
 }
 
@@ -788,6 +792,17 @@ function finishDraft(): void {
   if (!draft || !store) return;
   const d = draft;
   draft = null;
+  if (d.kind === 'counter') {
+    // 拉得太短当单击,不生成没有意义的引线
+    if (d.points.length > 1) {
+      const [a, b] = d.points;
+      if (Math.hypot(a.x - b.x, a.y - b.y) < 4) d.points = [a];
+    }
+    commit({ type: 'addShape', shape: d });
+    counter += 1;
+    requestRender();
+    return;
+  }
   if (d.kind === 'pencil' || d.kind === 'highlighter') {
     if (d.points.length < 2) {
       requestRender();
@@ -818,19 +833,16 @@ el.canvas.addEventListener('pointerdown', (e) => {
   if (tool === 'crop') {
     cropDraft = { x: pos.x, y: pos.y, width: 0, height: 0 };
   } else if (tool === 'counter') {
-    commit({
-      type: 'addShape',
-      shape: {
-        id: newId('s'),
-        kind: 'counter',
-        points: [pos],
-        color: color(),
-        fontSize: settings.counter.fontSize,
-        counterValue: counter,
-      },
-    });
-    counter += 1;
-    requestRender();
+    // 单击落编号,拖动则从编号拉出引线箭头;统一在 pointerup 提交
+    draft = {
+      id: newId('s'),
+      kind: 'counter',
+      points: [pos],
+      color: color(),
+      fontSize: settings.counter.fontSize,
+      strokeWidth: Math.max(2, Math.round(settings.counter.fontSize * 0.1)),
+      counterValue: counter,
+    };
   } else if (tool === 'text') {
     openTextEntry(pos);
   } else {
@@ -845,6 +857,9 @@ el.canvas.addEventListener('pointermove', (e) => {
   if (tool === 'crop' && cropDraft) {
     const anchor = { x: cropDraft.x, y: cropDraft.y };
     cropDraft = normalizeRect(anchor, pos);
+  } else if (tool === 'counter' && draft?.kind === 'counter') {
+    if (draft.points.length < 2) draft.points.push(pos);
+    else draft.points[1] = pos;
   } else {
     moveDraft(pos);
   }

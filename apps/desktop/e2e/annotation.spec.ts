@@ -122,6 +122,21 @@ test('工具默认值:字体/字号可调,线宽按工具槽位记忆', async ({
   expect(persisted.strokeWidthIdx.arrow).toBe(2);
 });
 
+test('编号:单击落点,拖动生成引线箭头', async ({ app }) => {
+  const editor = await editorWithRegionCapture(app);
+  await editor.click('#tb-counter');
+
+  await canvasDrag(editor, 0.2, 0.2, 0.2, 0.2);
+  await canvasDrag(editor, 0.3, 0.3, 0.6, 0.6);
+
+  const counters = (await editorDoc(editor)).shapes.filter((s) => s.kind === 'counter');
+  expect(counters).toHaveLength(2);
+  expect(counters[0].counterValue).toBe(1);
+  expect(counters[0].points).toHaveLength(1);
+  expect(counters[1].counterValue).toBe(2);
+  expect(counters[1].points).toHaveLength(2);
+});
+
 test('裁剪:框选 → 应用 → 画布变为裁剪尺寸', async ({ app }) => {
   const editor = await editorWithRegionCapture(app);
 
