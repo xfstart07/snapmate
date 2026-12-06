@@ -5,6 +5,7 @@ import type {
   CaptureSource,
   PermissionKind,
   PermissionStatus,
+  ProjectPayload,
   RecordingResult,
   Settings,
   ShortcutStatus,
@@ -87,6 +88,24 @@ const bridge: SnapmateBridge = {
   },
   requestMediaAccess: (kind: 'microphone' | 'camera'): Promise<boolean> =>
     ipcRenderer.invoke('permissions:request', kind),
+  saveProject: (docJson: string, imagePath: string): Promise<string | null> =>
+    ipcRenderer.invoke('project:save', docJson, imagePath),
+  pickProject: (): Promise<void> => ipcRenderer.invoke('project:pick'),
+  openProject: (path: string): Promise<void> => ipcRenderer.invoke('project:open', path),
+  onProject: (cb: (payload: ProjectPayload) => void): (() => void) => {
+    const handler = (_: unknown, payload: ProjectPayload): void => cb(payload);
+    ipcRenderer.on('editor:project', handler);
+    return () => {
+      ipcRenderer.removeListener('editor:project', handler);
+    };
+  },
+  onSaveProjectRequest: (cb: () => void): (() => void) => {
+    const handler = (): void => cb();
+    ipcRenderer.on('editor:save-project', handler);
+    return () => {
+      ipcRenderer.removeListener('editor:save-project', handler);
+    };
+  },
 };
 
 contextBridge.exposeInMainWorld('snapmate', bridge);

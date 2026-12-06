@@ -34,6 +34,7 @@ export const ICONS = {
   redo: svg('<path d="M11 4.5l3 3-3 3"/><path d="M14 7.5H7.5A3.5 3.5 0 0 0 4 11v2"/>'),
   copy: svg('<rect x="6" y="6" width="9" height="9" rx="1.5"/><path d="M4 12a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2"/>'),
   save: svg('<path d="M9 2.5V10"/><path d="M6 7.5l3 3 3-3"/><path d="M3 12v1.5A1.5 1.5 0 0 0 4.5 15h9a1.5 1.5 0 0 0 1.5-1.5V12"/>'),
+  folder: svg('<path d="M2.5 5.8A1.8 1.8 0 0 1 4.3 4h2.4l1.5 1.7H14a1.5 1.5 0 0 1 1.5 1.5v6A1.5 1.5 0 0 1 14 14.7H4.3a1.8 1.8 0 0 1-1.8-1.8z"/>'),
   share: svg('<path d="M9 10.5V2.8"/><path d="M6 5.2l3-2.7 3 2.7"/><path d="M3.5 9.5v4A1.5 1.5 0 0 0 5 15h8a1.5 1.5 0 0 0 1.5-1.5v-4"/>'),
   check: svg('<path d="M3.5 9.5l3.5 3.5 7.5-8"/>'),
   close: svg('<path d="M4.5 4.5l9 9M13.5 4.5l-9 9"/>'),

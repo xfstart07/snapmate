@@ -304,3 +304,14 @@ export {
 } from './render';
 export { WALLPAPERS, type WallpaperBlob, type WallpaperDef } from './wallpapers';
 export { EditorStore } from './history';
+
+export {
+  PROJECT_DOC,
+  PROJECT_FORMAT,
+  PROJECT_IMAGE,
+  PROJECT_VERSION,
+  parseDoc,
+  parseProject,
+  serializeProject,
+  type ProjectFile,
+} from './project';

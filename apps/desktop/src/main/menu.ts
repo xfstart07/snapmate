@@ -3,6 +3,8 @@ import { APP_NAME } from '@snapmate/shared';
 
 export interface AppMenuHandlers {
   openSettings: () => void;
+  openProject: () => void;
+  saveProject: () => void;
 }
 
 /**
@@ -35,7 +37,12 @@ export function appMenuTemplate(h: AppMenuHandlers): MenuItemConstructorOptions[
   template.push(
     {
       label: '文件',
-      submenu: [{ role: 'close', label: '关闭窗口' }],
+      submenu: [
+        { label: '打开工程…', accelerator: 'CmdOrCtrl+O', click: h.openProject },
+        { label: '保存工程…', accelerator: 'CmdOrCtrl+Alt+S', click: h.saveProject },
+        { type: 'separator' },
+        { role: 'close', label: '关闭窗口' },
+      ],
     },
     {
       label: '编辑',

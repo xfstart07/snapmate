@@ -162,6 +162,24 @@ export interface SnapmateBridge {
   openPermissionSettings(kind: PermissionKind): void;
   /** 麦克风/摄像头走系统授权;其他类型返回当前状态 */
   requestMediaAccess(kind: 'microphone' | 'camera'): Promise<boolean>;
+  /** 把当前文档存成 .snapmate 工程;用户取消返回 null */
+  saveProject(docJson: string, imagePath: string): Promise<string | null>;
+  /** 系统文件选择器打开工程(选中后由 main 解析并送进编辑器) */
+  pickProject(): Promise<void>;
+  /** 按路径打开工程(拖放/文件关联用) */
+  openProject(path: string): Promise<void>;
+  /** main 解析完工程后推给编辑器 */
+  onProject(cb: (payload: ProjectPayload) => void): () => void;
+  /** 菜单「保存工程…」:main 通知编辑器把当前文档发回来 */
+  onSaveProjectRequest(cb: () => void): () => void;
+}
+
+/** 打开 .snapmate 工程后交给编辑器的载荷 */
+export interface ProjectPayload {
+  /** 已从工程包解出的底图临时路径 */
+  imagePath: string;
+  /** doc.json 的原文(编辑器侧再走 parseProject 校验) */
+  docJson: string;
 }
 
 /** 录制服务的结果 */

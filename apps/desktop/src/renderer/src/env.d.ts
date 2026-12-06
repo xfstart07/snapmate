@@ -13,6 +13,8 @@ declare global {
       /** 当前工具默认值(颜色/线宽槽位/字体/字号) */
       settings(): ToolSettings;
       save(): Promise<{ path: string }>;
+      /** 保存为可编辑工程,返回落盘路径(取消时为空串) */
+      saveProject(): Promise<string>;
       copy(): Promise<void>;
       /** Quick Access 暂存图路径;还没渲染好时为 null */
       stagedPath(): string | null;

@@ -19,6 +19,10 @@ module.exports = {
     { from: 'native', to: 'native' },
     { from: 'resources', to: 'resources', filter: ['trayTemplate*.png'] },
   ],
+  // 双击 .snapmate 用 SnapMate 打开:工程包是 zip,扩展名独立,不与普通 PNG 抢关联
+  fileAssociations: [
+    { ext: 'snapmate', name: 'SnapMate 工程', role: 'Editor', mimeType: 'application/x-snapmate' },
+  ],
   // Electron 用 package.json 的 productName 决定 app.getName() 与
   // ~/Library/Application Support/<名字>;不注入的话会落成包名 snapmate-desktop
   extraMetadata: { productName },

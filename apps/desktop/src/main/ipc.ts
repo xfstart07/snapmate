@@ -39,6 +39,13 @@ export interface IpcDeps {
   permissionStatus: () => PermissionStatus[];
   openPermissionSettings: (kind: PermissionKind) => void;
   requestMediaAccess: (kind: 'microphone' | 'camera') => Promise<boolean>;
+  saveProject: (
+    win: BrowserWindow | null,
+    imagePath: string,
+    docJson: string,
+  ) => Promise<string | null>;
+  pickProject: () => Promise<void>;
+  openProject: (path: string) => Promise<void>;
 }
 
 /** e2e 观察 Quick Access:原生拖拽落点无法在测试里模拟,验证"确实把哪个文件交给了系统拖拽" */
@@ -95,6 +102,9 @@ export function registerIpc(deps: IpcDeps): void {
     permissionStatus,
     openPermissionSettings,
     requestMediaAccess,
+    saveProject,
+    pickProject,
+    openProject,
   } = deps;
 
   ipcMain.handle('app:info', (): AppInfo => ({
@@ -191,6 +201,15 @@ export function registerIpc(deps: IpcDeps): void {
     return kind === 'microphone' || kind === 'camera'
       ? requestMediaAccess(kind)
       : Promise.resolve(false);
+  });
+
+  ipcMain.handle('project:save', (event, docJson: unknown, imagePath: unknown): Promise<string | null> => {
+    if (typeof docJson !== 'string' || typeof imagePath !== 'string') return Promise.resolve(null);
+    return saveProject(BrowserWindow.fromWebContents(event.sender), imagePath, docJson);
+  });
+  ipcMain.handle('project:pick', (): Promise<void> => pickProject());
+  ipcMain.handle('project:open', (_e, path: unknown): Promise<void> => {
+    return typeof path === 'string' && path ? openProject(path) : Promise.resolve();
   });
 
   ipcMain.handle('ocr:recognize', (_e, path: string): Promise<string> => {

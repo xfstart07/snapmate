@@ -2,6 +2,7 @@ import {
   app,
   BrowserWindow,
   clipboard,
+  dialog,
   globalShortcut,
   nativeImage,
   nativeTheme,
@@ -17,6 +18,7 @@ import {
   APP_NAME,
   type CaptureMode,
   type HudAction,
+  type ProjectPayload,
   type RecordingResult,
   type ScrollAction,
 } from '@snapmate/shared';
@@ -39,6 +41,7 @@ import {
   warnNoScreenAccess,
 } from './permissions';
 import { PinManager } from './pin';
+import { readProject, saveProject } from './project';
 import { RecorderService } from './recorder';
 import { resourcePath } from './resourcePath';
 import { ScrollController, type ScrollTarget } from './scrollCapture';
@@ -66,6 +69,8 @@ let editorWindow: BrowserWindow | null = null;
 let editorFromHud = false;
 let historyWindow: BrowserWindow | null = null;
 let quitting = false;
+/** 应用未就绪时双击打开的工程路径,等到 whenReady 再处理 */
+let pendingProject: string | null = null;
 // 指针挡板只在 darwin 上有(非激活 NSPanel);首次选区时才拉起助手进程
 const shield =
   process.platform === 'darwin'
@@ -146,6 +151,43 @@ function hudThumbnail(
       ? image.resize({ width: Math.max(1, Math.round(pixel.width * outScale)), quality: 'good' })
       : image;
   return { png: encoded.toDataURL(), width, height, imageWidth: pixel.width, imageHeight: pixel.height };
+}
+
+/** 打开 .snapmate 工程:解包 → 编辑器载入底图与整份文档 */
+async function openProjectFile(path: string): Promise<void> {
+  const result = await readProject(path);
+  if (!result.ok) {
+    await dialog.showMessageBox({
+      type: 'error',
+      title: '无法打开工程',
+      message: '这个文件不是有效的 SnapMate 工程',
+      detail: result.error,
+      buttons: ['好'],
+      noLink: true,
+    });
+    return;
+  }
+  editorFromHud = false;
+  const payload: ProjectPayload = { imagePath: result.imagePath, docJson: result.docJson };
+  openEditor(undefined, (win) => win.webContents.send('editor:project', payload));
+}
+
+/** 系统打开对话框;取消什么也不做 */
+async function pickProject(): Promise<void> {
+  const options: Electron.OpenDialogOptions = {
+    title: '打开 SnapMate 工程',
+    properties: ['openFile'],
+    filters: [{ name: 'SnapMate 工程', extensions: ['snapmate'] }],
+  };
+  const owner = editorWindow && !editorWindow.isDestroyed() ? editorWindow : null;
+  const picked = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
+  if (!picked.canceled && picked.filePaths[0]) await openProjectFile(picked.filePaths[0]);
+}
+
+/** 菜单「保存工程…」:文档在 renderer,主进程只能发请求 */
+function requestSaveProject(): void {
+  const win = editorWindow && !editorWindow.isDestroyed() ? editorWindow : null;
+  win?.webContents.send('editor:save-project');
 }
 
 /** 显示器可用区域(不含菜单栏/Dock);找不到指定 id 就退回主屏 */
@@ -724,6 +766,13 @@ function runScrollCapture(): void {
 
 app.setName(APP_NAME);
 
+// Finder 里双击 / 右键「打开方式」送来的工程文件;iPad 式文件关联在 electron-builder 里声明
+app.on('open-file', (event, path) => {
+  event.preventDefault();
+  if (app.isReady()) void openProjectFile(path);
+  else pendingProject = path;
+});
+
 /** 截图中心的模式表:新增入口 = shared 的 CAPTURE_MODES 加一项 + 这里接一个 handler */
 const captureActions: Record<CaptureMode, () => void> = {
   region: () => void runRegionCapture(),
@@ -737,7 +786,11 @@ const captureActions: Record<CaptureMode, () => void> = {
 app.whenReady().then(() => {
   // 应用是浅色 Aurora 单主题:系统深色时也要让原生标题栏/菜单跟内容一致
   nativeTheme.themeSource = 'light';
-  installAppMenu({ openSettings: () => void openSettingsWindow() });
+  installAppMenu({
+    openSettings: () => void openSettingsWindow(),
+    openProject: () => void pickProject(),
+    saveProject: requestSaveProject,
+  });
   // 开发期 Dock 里是 Electron 默认图标,换成 SnapMate 自己的;打包后图标来自 .app 里的 icns
   if (process.platform === 'darwin' && !app.isPackaged) {
     const dockIcon = nativeImage.createFromPath(join(__dirname, '../../resources/icon.png'));
@@ -799,6 +852,9 @@ app.whenReady().then(() => {
     permissionStatus: permissionSnapshot,
     openPermissionSettings,
     requestMediaAccess,
+    saveProject,
+    pickProject,
+    openProject: openProjectFile,
   });
 
   // 首次启动的权限引导:只弹一次;测试环境跳过,免得每个用例都被欢迎窗口干扰
@@ -809,6 +865,11 @@ app.whenReady().then(() => {
         (item.kind === 'screen' || item.kind === 'accessibility') && item.state !== 'granted',
     );
     if (missing) openOnboardingWindow();
+  }
+  if (pendingProject) {
+    const path = pendingProject;
+    pendingProject = null;
+    void openProjectFile(path);
   }
 
   // e2e 钩子:仅测试环境暴露触发入口,避免 e2e 依赖全局热键

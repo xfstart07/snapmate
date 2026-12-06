@@ -9,7 +9,9 @@ import {
   normalizeRect,
   outputSize,
   paintWallpaper,
+  parseProject,
   renderDoc,
+  serializeProject,
   shapeBounds,
   type BgStyle,
   type Command,
@@ -510,6 +512,9 @@ function buildToolbar(): void {
   share.disabled = true;
   el.actions.appendChild(share);
   el.actions.appendChild(sep());
+  el.actions.appendChild(
+    actButton('folder', '工程', () => void doSaveProject(), 'act-project', '保存为可编辑工程  ⌥⌘S'),
+  );
   const save = actButton('save', '保存', () => void doSave(), 'act-save', '保存为文件  ⌘S');
   el.actions.appendChild(save);
   const done = actButton('check', '完成', () => void doDone(), 'act-done', '复制并关闭  ⌘⏎');
@@ -1875,7 +1880,21 @@ function loadImage(path: string): Promise<HTMLImageElement> {
 let loadSeq = 0;
 /** 「取字」模式:图还在解码时先记下来,载入完成后再跑 OCR */
 let ocrPending = false;
-async function loadIntoEditor(path: string): Promise<void> {
+
+/** 打开工程后编号从已有最大值继续,不会和旧标注撞号 */
+function nextCounter(doc: Doc): number {
+  let max = 0;
+  for (const shape of doc.shapes) {
+    if (shape.kind === 'counter') max = Math.max(max, shape.counterValue ?? 0);
+  }
+  return max + 1;
+}
+
+/**
+ * 载入底图。projectDoc 有值时是「打开工程」:保留裁剪/背景/标注,
+ * 不走新截图的自动套用背景。底图尺寸必须和文档记录一致,否则坐标全错。
+ */
+async function loadIntoEditor(path: string, projectDoc?: Doc): Promise<void> {
   const seq = ++loadSeq;
   let img: HTMLImageElement;
   try {
@@ -1888,16 +1907,25 @@ async function loadIntoEditor(path: string): Promise<void> {
   if (seq !== loadSeq) return;
   closeOcr(); // 换了图,上一张的识别结果不再相关
   const size = { width: img.naturalWidth, height: img.naturalHeight };
-  const doc = createDoc(path, size);
-  // 新截图自动套用上次成品背景:等宽高已知再算自动边距
-  if (bgLibrary.autoFrame && bgLibrary.last) {
+  if (
+    projectDoc &&
+    (projectDoc.size.width !== size.width || projectDoc.size.height !== size.height)
+  ) {
+    toast('工程记录的底图尺寸与图片不一致,无法打开');
+    return;
+  }
+  const doc = projectDoc ?? createDoc(path, size);
+  doc.imageKey = path;
+  doc.size = size;
+  // 只有新截图才自动套用上次成品背景;工程文件保留自己的背景
+  if (!projectDoc && bgLibrary.autoFrame && bgLibrary.last) {
     doc.background = styleOf(bgLibrary.last);
     if (bgLibrary.autoBalance) doc.background.padding = autoPaddingFor(size);
   }
   images = new Map([[path, img]]);
   store = new EditorStore(doc);
   staged = { path: isPristine(doc) ? path : null, dirty: !isPristine(doc) };
-  counter = 1;
+  counter = projectDoc ? nextCounter(doc) : 1;
   draft = null;
   cropDraft = null;
   bgDraft = null;
@@ -2356,6 +2384,27 @@ async function doSave(): Promise<{ path: string }> {
   }
 }
 
+/**
+ * 保存工程:doc.json(标注 + 裁剪 + 背景)+ image.png 打进 .snapmate。
+ * Doc 里的 imageKey 由 serializeProject 改写成包内成员名,换目录也能打开。
+ */
+async function doSaveProject(): Promise<string> {
+  if (!store) return '';
+  try {
+    const path = await snap.saveProject(serializeProject(store.doc), store.doc.imageKey);
+    if (path) {
+      toast(`已保存工程 ${path.split('/').pop()}`, {
+        label: '在访达中显示',
+        run: () => void snap.reveal(path),
+      });
+    }
+    return path ?? '';
+  } catch (err) {
+    toast(`工程保存失败:${String(err)}`);
+    return '';
+  }
+}
+
 /** 完成 = 复制最终画面并收起编辑器;从速览卡进来的会回到速览卡(CleanShot 的 Done) */
 async function doDone(): Promise<void> {
   if (!store) return;
@@ -2549,6 +2598,34 @@ window.addEventListener('focus', () => {
   if (!el.empty.hidden) void refreshRecent();
 });
 snap.onImage((path) => void loadIntoEditor(path));
+snap.onProject(({ imagePath, docJson }) => {
+  let doc: Doc | null = null;
+  try {
+    doc = parseProject(JSON.parse(docJson));
+  } catch {
+    // JSON 坏了与结构不对同样处理
+  }
+  if (!doc) {
+    toast('工程文件内容无效');
+    return;
+  }
+  void loadIntoEditor(imagePath, doc);
+});
+snap.onSaveProjectRequest(() => void doSaveProject());
+
+// 把 .snapmate 拖进窗口 = 打开工程;其它文件仍交给各窗口原有逻辑
+const isProjectFile = (file: File | undefined): boolean =>
+  Boolean(file && file.name.toLowerCase().endsWith('.snapmate'));
+window.addEventListener('dragover', (event) => {
+  if (isProjectFile(event.dataTransfer?.files[0])) event.preventDefault();
+});
+window.addEventListener('drop', (event) => {
+  const file = event.dataTransfer?.files[0];
+  if (!isProjectFile(file)) return;
+  event.preventDefault();
+  const path = snap.pathForFile(file);
+  if (path) void snap.openProject(path);
+});
 // 主进程总是紧跟着 capture:image 发这一条;等新图载入完成再识别,不能拿旧 store 凑数
 snap.onOcrRequest(() => {
   ocrPending = true;
@@ -2560,6 +2637,7 @@ if (isTest) {
     tool: () => tool,
     settings: () => settings,
     save: () => doSave(),
+    saveProject: () => doSaveProject(),
     copy: async () => {
       await doCopy();
     },

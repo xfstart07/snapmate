@@ -14,7 +14,7 @@ vi.mock('electron', () => ({
 
 import { appMenuTemplate } from './menu';
 
-const h = { openSettings: () => {} };
+const h = { openSettings: () => {}, openProject: () => {}, saveProject: () => {} };
 
 /** 菜单是一条条角色拼出来的,按角色和标签把整棵树摊平再找 */
 function flatten(items: MenuItemConstructorOptions[]): MenuItemConstructorOptions[] {
@@ -38,12 +38,26 @@ describe('appMenuTemplate', () => {
 
   it('「设置…」是一个会调用设置入口的菜单项', () => {
     const openSettings = vi.fn();
-    const settings = flatten(appMenuTemplate({ openSettings })).find(
+    const settings = flatten(appMenuTemplate({ ...h, openSettings })).find(
       (item) => item.label === '设置…',
     );
     expect(settings?.accelerator).toBe('CmdOrCtrl+,');
     (settings as { click: () => void }).click();
     expect(openSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('文件菜单里能打开与保存工程', () => {
+    const openProject = vi.fn();
+    const saveProject = vi.fn();
+    const items = flatten(appMenuTemplate({ ...h, openProject, saveProject }));
+    const open = items.find((item) => item.label === '打开工程…')!;
+    const save = items.find((item) => item.label === '保存工程…')!;
+    expect(open.accelerator).toBe('CmdOrCtrl+O');
+    expect(save.accelerator).toBe('CmdOrCtrl+Alt+S');
+    (open as { click: () => void }).click();
+    (save as { click: () => void }).click();
+    expect(openProject).toHaveBeenCalledTimes(1);
+    expect(saveProject).toHaveBeenCalledTimes(1);
   });
 
   // viewMenu 角色自带重新加载、开发者工具和页面缩放,只该出现在开发版里
