@@ -16,13 +16,29 @@ const valid = (s: {
   recordCamera: boolean;
   recordClicks: boolean;
   recordKeys: boolean;
+  exportFormat: string;
+  exportQuality: number;
+  hotkeyRegion: string;
+  hotkeyWindow: string;
+  hotkeyScroll: string;
+  hotkeyRecording: string;
+  hotkeyHistory: string;
+  onboardingDone: boolean;
 }): boolean =>
   (s.afterCapture === 'hud' || s.afterCapture === 'editor') &&
   Number.isInteger(s.historyDays) &&
   s.historyDays >= 0 &&
   [s.recordMic, s.recordCamera, s.recordClicks, s.recordKeys].every(
     (value) => typeof value === 'boolean',
-  );
+  ) &&
+  (s.exportFormat === 'png' || s.exportFormat === 'jpeg') &&
+  Number.isInteger(s.exportQuality) &&
+  s.exportQuality >= 60 &&
+  s.exportQuality <= 100 &&
+  [s.hotkeyRegion, s.hotkeyWindow, s.hotkeyScroll, s.hotkeyRecording, s.hotkeyHistory].every(
+    (value) => typeof value === 'string' && value.includes('+'),
+  ) &&
+  typeof s.onboardingDone === 'boolean';
 
 describe('sanitizeSettings', () => {
   it('任意 JSON 输入 → 永远合法且幂等', () => {
@@ -60,7 +76,15 @@ describe('sanitizeSettings', () => {
         const cleaned = sanitizeSettings(extra) as unknown as Record<string, unknown>;
         expect(Object.keys(cleaned).sort()).toEqual([
           'afterCapture',
+          'exportFormat',
+          'exportQuality',
           'historyDays',
+          'hotkeyHistory',
+          'hotkeyRecording',
+          'hotkeyRegion',
+          'hotkeyScroll',
+          'hotkeyWindow',
+          'onboardingDone',
           'recordCamera',
           'recordClicks',
           'recordKeys',

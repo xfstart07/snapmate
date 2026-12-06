@@ -21,6 +21,8 @@ export interface TestHook {
   openHistory(): void;
   /** 打开设置窗口(原生托盘菜单在测试环境不建,只能走钩子) */
   openSettings(): void;
+  /** 首次启动的权限引导窗口(测试环境默认不自动弹) */
+  openOnboarding(): void;
   /** main 侧当前的完整设置 */
   getSettings(): Settings;
   /** main 侧改设置(与托盘/设置页同一条 store 路径) */

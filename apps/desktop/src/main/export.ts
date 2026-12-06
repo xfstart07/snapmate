@@ -1,7 +1,7 @@
-import { app, BrowserWindow, clipboard, ClipboardItem, dialog } from 'electron';
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage } from 'electron';
 import { copyFile, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import type { CaptureResult, CaptureSource } from '@snapmate/shared';
+import { extname, join } from 'node:path';
+import type { CaptureResult, CaptureSource, Settings } from '@snapmate/shared';
 import { captureDir } from './capture';
 import type { HistoryStore } from './history';
 
@@ -31,11 +31,17 @@ export async function saveCapture(
   return { path: history.add(tmp, source) };
 }
 
-/** 默认落盘位置:图片文件夹下的 SnapMate */
-function suggestedName(): string {
+/** 默认落盘文件名:SnapMate-时间戳.扩展名 */
+function suggestedName(ext = 'png'): string {
   const d = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
-  return `SnapMate-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.png`;
+  return `SnapMate-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.${ext}`;
+}
+
+const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg']);
+
+function extensionOf(path: string): string {
+  return extname(path).slice(1).toLowerCase();
 }
 
 /** 保存对话框的默认落点:桌面,文件名带时间戳 */
@@ -45,15 +51,22 @@ export function defaultSavePath(name = suggestedName()): string {
 
 /**
  * 系统保存对话框 → 写到用户选的位置;取消返回 null。
+ * 图片按设置里的格式编码 JPEG/PNG;非图片(录屏 MP4、GIF)原样复制。
  * e2e 无法操作原生对话框,测试环境下直接落到截图目录(被测的是写文件链路)。
  */
 export async function saveFileAs(
   win: BrowserWindow | null,
   sourcePath: string,
-  name = suggestedName(),
+  prefs: Pick<Settings, 'exportFormat' | 'exportQuality'>,
+  name?: string,
 ): Promise<string | null> {
-  const defaultPath = defaultSavePath(name);
-  const ext = (name.split('.').pop() ?? 'png').toLowerCase();
+  const sourceExt = extensionOf(sourcePath);
+  const isImage = IMAGE_EXTS.has(sourceExt);
+  const imageExt = prefs.exportFormat === 'jpeg' ? 'jpg' : 'png';
+  // 显式给了名字(GIF/录屏)就以名字的扩展名为准,不把 MP4 改名成 PNG
+  const ext = name ? extensionOf(name) || imageExt : isImage ? imageExt : sourceExt || 'png';
+  const fileName = name ?? suggestedName(ext);
+  const defaultPath = defaultSavePath(fileName);
   let target = defaultPath;
   if (process.env['SNAPMATE_TEST'] !== '1') {
     const options = { defaultPath, filters: [{ name: `${ext.toUpperCase()} 文件`, extensions: [ext] }] };
@@ -63,7 +76,21 @@ export async function saveFileAs(
     if (picked.canceled || !picked.filePath) return null;
     target = picked.filePath;
   } else {
-    target = join(await captureDir(), name);
+    target = join(await captureDir(), fileName);
+  }
+
+  const convert =
+    isImage && (ext === 'jpg' || ext === 'jpeg') && sourceExt === 'png'
+      ? 'jpeg'
+      : isImage && ext === 'png' && sourceExt !== 'png'
+        ? 'png'
+        : null;
+  if (convert) {
+    const image = nativeImage.createFromPath(sourcePath);
+    if (!image.isEmpty()) {
+      await writeFile(target, convert === 'jpeg' ? image.toJPEG(prefs.exportQuality) : image.toPNG());
+      return target;
+    }
   }
   await copyFile(sourcePath, target);
   return target;

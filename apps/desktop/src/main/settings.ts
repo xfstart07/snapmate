@@ -11,6 +11,10 @@ import type { Settings } from '@snapmate/shared';
  * | afterCapture  | 'hud' / 'editor'              | 回落 DEFAULT_SETTINGS.afterCapture |
  * | historyDays   | 整数且 ≥ 0(0 = 永久)          | 回落 DEFAULT_SETTINGS.historyDays |
  * | record*       | boolean                       | 回落 DEFAULT_SETTINGS.record* |
+ * | exportFormat  | 'png' / 'jpeg'                | 回落 DEFAULT_SETTINGS.exportFormat |
+ * | exportQuality | 整数 60–100                   | 回落 DEFAULT_SETTINGS.exportQuality |
+ * | hotkey*       | Electron accelerator 字符串    | 回落 DEFAULT_SETTINGS.hotkey* |
+ * | onboardingDone| boolean                       | 回落 DEFAULT_SETTINGS.onboardingDone |
  * | 未知键         | —                             | 直接丢弃                      |
  */
 const FIELDS: { [K in keyof Settings]: { parse(raw: unknown): Settings[K] | undefined } } = {
@@ -28,10 +32,49 @@ const FIELDS: { [K in keyof Settings]: { parse(raw: unknown): Settings[K] | unde
   recordCamera: { parse: parseBoolean },
   recordClicks: { parse: parseBoolean },
   recordKeys: { parse: parseBoolean },
+  exportFormat: {
+    parse(raw) {
+      return raw === 'png' || raw === 'jpeg' ? raw : undefined;
+    },
+  },
+  exportQuality: {
+    parse(raw) {
+      return typeof raw === 'number' && Number.isInteger(raw) && raw >= 60 && raw <= 100
+        ? raw
+        : undefined;
+    },
+  },
+  hotkeyRegion: { parse: parseAccelerator },
+  hotkeyWindow: { parse: parseAccelerator },
+  hotkeyScroll: { parse: parseAccelerator },
+  hotkeyRecording: { parse: parseAccelerator },
+  hotkeyHistory: { parse: parseAccelerator },
+  onboardingDone: { parse: parseBoolean },
 };
 
 function parseBoolean(raw: unknown): boolean | undefined {
   return typeof raw === 'boolean' ? raw : undefined;
+}
+
+/**
+ * 全局快捷键只收 Electron accelerator 的安全子集:至少一个修饰键 + 一个已知按键。
+ * 不追求覆盖全部语法——存进去的每个值都要能被 globalShortcut 正常注册。
+ */
+const ACCEL_MODIFIERS = new Set(['Command', 'Control', 'CommandOrControl', 'Alt', 'Option', 'Shift', 'Super']);
+const ACCEL_KEY =
+  /^(?:[A-Z0-9]|F(?:[1-9]|1[0-9]|2[0-4])|Space|Escape|Return|Tab|Backspace|Delete|Up|Down|Left|Right|Home|End|PageUp|PageDown|Plus|Minus|\[|\]|;|'|,|\.|\/|`|-|=|\\)$/;
+
+function parseAccelerator(raw: unknown): string | undefined {
+  if (typeof raw !== 'string' || raw.length > 64) return undefined;
+  const parts = raw.split('+');
+  if (parts.length < 2 || parts.length > 5) return undefined;
+  const key = parts.at(-1)!;
+  if (!ACCEL_KEY.test(key)) return undefined;
+  const mods = parts.slice(0, -1);
+  if (!mods.every((mod) => ACCEL_MODIFIERS.has(mod))) return undefined;
+  // 只有 Shift 的组合会跟正常打字抢键,不作为全局快捷键
+  if (!mods.some((mod) => mod !== 'Shift')) return undefined;
+  return [...new Set(mods), key].join('+');
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -41,6 +84,14 @@ export const DEFAULT_SETTINGS: Settings = {
   recordCamera: false,
   recordClicks: false,
   recordKeys: false,
+  exportFormat: 'png',
+  exportQuality: 90,
+  hotkeyRegion: 'CommandOrControl+Shift+A',
+  hotkeyWindow: 'CommandOrControl+Shift+W',
+  hotkeyScroll: 'CommandOrControl+Shift+S',
+  hotkeyRecording: 'CommandOrControl+Shift+5',
+  hotkeyHistory: 'Command+Control+H',
+  onboardingDone: false,
 };
 
 function isRecord(raw: unknown): raw is Record<string, unknown> {

@@ -8,8 +8,11 @@ import type {
   CaptureSource,
   HistoryEntry,
   HistoryHit,
+  PermissionKind,
+  PermissionStatus,
   RecordingResult,
   Settings,
+  ShortcutStatus,
 } from '@snapmate/shared';
 import { CAPTURE_MODES } from '@snapmate/shared';
 import { captureDir } from './capture';
@@ -32,6 +35,10 @@ export interface IpcDeps {
   openSettings: () => void;
   capture: (mode: CaptureMode) => void;
   stopRecording: () => Promise<RecordingResult>;
+  shortcutStatus: () => ShortcutStatus[];
+  permissionStatus: () => PermissionStatus[];
+  openPermissionSettings: (kind: PermissionKind) => void;
+  requestMediaAccess: (kind: 'microphone' | 'camera') => Promise<boolean>;
 }
 
 /** e2e 观察 Quick Access:原生拖拽落点无法在测试里模拟,验证"确实把哪个文件交给了系统拖拽" */
@@ -73,8 +80,22 @@ export function searchHistory(history: HistoryStore, ocr: OcrService, q: string)
 }
 
 export function registerIpc(deps: IpcDeps): void {
-  const { history, pins, ocr, settings, showInEditor, finishEditor, openHistory, openSettings, capture, stopRecording } =
-    deps;
+  const {
+    history,
+    pins,
+    ocr,
+    settings,
+    showInEditor,
+    finishEditor,
+    openHistory,
+    openSettings,
+    capture,
+    stopRecording,
+    shortcutStatus,
+    permissionStatus,
+    openPermissionSettings,
+    requestMediaAccess,
+  } = deps;
 
   ipcMain.handle('app:info', (): AppInfo => ({
     name: app.getName(),
@@ -94,7 +115,7 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle('export:save-as', async (event, png: Uint8Array): Promise<string | null> => {
     const tmp = join(await captureDir(), `export-${Date.now()}.png`);
     await writeFile(tmp, png);
-    return saveFileAs(BrowserWindow.fromWebContents(event.sender), tmp);
+    return saveFileAs(BrowserWindow.fromWebContents(event.sender), tmp, settings.get());
   });
 
   ipcMain.handle('editor:finish', (_e, png: Uint8Array): Promise<void> => finishEditor(png));
@@ -140,7 +161,7 @@ export function registerIpc(deps: IpcDeps): void {
 
   ipcMain.handle('file:save-as', (event, path: string): Promise<string | null> => {
     if (typeof path !== 'string' || !path) return Promise.resolve(null);
-    return saveFileAs(BrowserWindow.fromWebContents(event.sender), path);
+    return saveFileAs(BrowserWindow.fromWebContents(event.sender), path, settings.get());
   });
 
   ipcMain.handle(
@@ -149,7 +170,7 @@ export function registerIpc(deps: IpcDeps): void {
       if (!(bytes instanceof Uint8Array) || typeof name !== 'string' || !name) return null;
       const tmp = join(await captureDir(), `export-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
       await writeFile(tmp, bytes);
-      return saveFileAs(BrowserWindow.fromWebContents(event.sender), tmp, name);
+      return saveFileAs(BrowserWindow.fromWebContents(event.sender), tmp, settings.get(), name);
     },
   );
 
@@ -158,6 +179,19 @@ export function registerIpc(deps: IpcDeps): void {
   });
 
   ipcMain.handle('recording:stop', (): Promise<RecordingResult> => stopRecording());
+
+  ipcMain.handle('settings:hotkeys', (): ShortcutStatus[] => shortcutStatus());
+  ipcMain.handle('permissions:status', (): PermissionStatus[] => permissionStatus());
+  ipcMain.on('permissions:open', (_e, kind: unknown) => {
+    if (kind === 'screen' || kind === 'accessibility' || kind === 'microphone' || kind === 'camera') {
+      openPermissionSettings(kind);
+    }
+  });
+  ipcMain.handle('permissions:request', (_e, kind: unknown): Promise<boolean> => {
+    return kind === 'microphone' || kind === 'camera'
+      ? requestMediaAccess(kind)
+      : Promise.resolve(false);
+  });
 
   ipcMain.handle('ocr:recognize', (_e, path: string): Promise<string> => {
     return typeof path === 'string' && path ? ocr.recognize(path) : Promise.resolve('');

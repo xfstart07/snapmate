@@ -4,21 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, pageWithUrl, test, type ElectronApplication, type Page } from './harness';
 import { editorPage, hook } from './harness';
+import { DEFAULT_SETTINGS } from '../src/main/settings';
 
 /** 测试环境的数据目录(与 src/main/index.ts 的 SNAPMATE_TEST 分支一致) */
 const TEST_DATA_DIR = join(tmpdir(), 'snapmate-e2e');
 const SETTINGS_FILE = join(TEST_DATA_DIR, 'settings.json');
 
-/** 与 main 的 DEFAULT_SETTINGS 对齐;每个用例只写出自己关心的差异 */
-const DEFAULTS = {
-  afterCapture: 'hud',
-  historyDays: 30,
-  recordMic: false,
-  recordCamera: false,
-  recordClicks: false,
-  recordKeys: false,
-} as const;
-const defaults = (patch: Record<string, unknown> = {}) => ({ ...DEFAULTS, ...patch });
+/** 每个用例只写出自己关心的差异,其余直接跟 main 的默认值对齐 */
+const defaults = (patch: Record<string, unknown> = {}) => ({ ...DEFAULT_SETTINGS, ...patch });
 
 interface SettingsPageHook {
   snapmate: {
@@ -111,6 +104,7 @@ test('设置:非法值被回落成默认,不抛', async ({ app }) => {
 
 test('设置:录屏开关点击后写回 store 并落盘', async ({ app }) => {
   const win = await openSettings(app);
+  await win.click('.tab[data-tab="recording"]');
   await win.click('#record-camera');
   await win.click('#record-clicks');
   await win.click('#record-keys');
@@ -133,8 +127,92 @@ test('设置:录屏开关点击后写回 store 并落盘', async ({ app }) => {
 
 test('设置:main 侧改录屏开关,页面跟着变', async ({ app }) => {
   const win = await openSettings(app);
+  await win.click('.tab[data-tab="recording"]');
   await hook(app, 'setSettings', { recordMic: true });
   await expect(win.locator('#record-mic')).toHaveAttribute('aria-checked', 'true');
+});
+
+test('设置:导出格式 JPEG 显示质量滑杆并写回', async ({ app }) => {
+  const win = await openSettings(app);
+  await win.click('#export-format button:has-text("JPEG")');
+  await expect(win.locator('#quality-row')).toBeVisible();
+  await expect
+    .poll(() => hook(app, 'getSettings'))
+    .toEqual(defaults({ exportFormat: 'jpeg' }));
+
+  await win.locator('#export-quality').evaluate((el) => {
+    const input = el as HTMLInputElement;
+    input.value = '80';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect
+    .poll(() => hook(app, 'getSettings'))
+    .toEqual(defaults({ exportFormat: 'jpeg', exportQuality: 80 }));
+
+  await win.click('#export-format button:has-text("PNG")');
+  await expect(win.locator('#quality-row')).toBeHidden();
+});
+
+test('设置:JPEG 格式的另存为真的写出 JPEG 文件', async ({ app }) => {
+  const editor = await editorPage(app);
+  await hook(app, 'setSettings', { exportFormat: 'jpeg', exportQuality: 82 });
+  const saved = await editor.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 40;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#101014';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b!), 'image/png'));
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    return window.snapmate.exportSaveAs(bytes);
+  });
+  expect(saved).toBeTruthy();
+  expect(saved!).toMatch(/\.jpg$/);
+  const bytes = await readFile(saved!);
+  expect([...bytes.subarray(0, 2)]).toEqual([0xff, 0xd8]);
+});
+
+test('设置:快捷键可重录并写回,冲突行标红', async ({ app }) => {
+  const win = await openSettings(app);
+  await win.click('.tab[data-tab="hotkeys"]');
+  await expect(win.locator('[data-field="hotkeyRegion"]')).toHaveText('⌘⇧A');
+
+  await win.click('[data-field="hotkeyRegion"]');
+  await expect(win.locator('[data-field="hotkeyRegion"]')).toHaveText('按下快捷键…');
+  await win.keyboard.press('Control+Alt+k');
+  await expect
+    .poll(() => hook(app, 'getSettings'))
+    .toEqual(defaults({ hotkeyRegion: 'Control+Alt+K' }));
+  await expect(win.locator('[data-field="hotkeyRegion"]')).toHaveText('⌃⌥K');
+  // 不只是落盘:main 必须真的用新组合重新注册了全局热键
+  const status = await win.evaluate(() => window.snapmate.hotkeyStatus());
+  expect(status.find((item) => item.action === 'region')).toEqual({
+    action: 'region',
+    accelerator: 'Control+Alt+K',
+    registered: true,
+  });
+
+  // 把窗口截图改成和区域截图同一个组合:后注册的一个会失败,设置页标出冲突
+  await hook(app, 'setSettings', { hotkeyWindow: 'Control+Alt+K' });
+  await expect(win.locator('[data-field="hotkeyWindow"]')).toHaveAttribute('aria-invalid', 'true');
+  await expect(
+    win.locator('[data-field="hotkeyWindow"]').locator('xpath=..').locator('.conflict'),
+  ).toBeVisible();
+});
+
+test('设置:权限页列出四项状态,并给出系统设置入口', async ({ app }) => {
+  const win = await openSettings(app);
+  await win.click('.tab[data-tab="permissions"]');
+  const rows = win.locator('[data-permission]');
+  await expect(rows).toHaveCount(4);
+  for (const kind of ['screen', 'accessibility', 'microphone', 'camera']) {
+    await expect(win.locator(`[data-permission="${kind}"] .permState`)).toHaveText(
+      /已授权|未授权|未请求/,
+    );
+    await expect(win.locator(`[data-permission="${kind}"] .btn`)).toBeVisible();
+  }
 });
 
 test('设置:重复打开是单例,窗口数不增加', async ({ app }) => {

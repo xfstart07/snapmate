@@ -1,5 +1,5 @@
-import { app, desktopCapturer, dialog, systemPreferences } from 'electron';
-import { APP_NAME } from '@snapmate/shared';
+import { app, desktopCapturer, dialog, shell, systemPreferences } from 'electron';
+import { APP_NAME, type PermissionKind, type PermissionState } from '@snapmate/shared';
 
 /**
  * 屏幕录制权限(macOS TCC):
@@ -44,4 +44,42 @@ export async function warnNoScreenAccess(): Promise<void> {
     buttons: ['好'],
     noLink: true,
   });
+}
+
+/**
+ * 四类权限的统一快照。屏幕录制/麦克风/摄像头走 TCC 查询,
+ * 辅助功能没有“未决定”状态:没被信任就是 denied,点按钮去系统设置里勾选。
+ */
+export function permissionSnapshot(): Array<{ kind: PermissionKind; state: PermissionState }> {
+  const media = (kind: 'screen' | 'microphone' | 'camera'): PermissionState => {
+    const status = systemPreferences.getMediaAccessStatus(kind);
+    return status === 'granted' ? 'granted' : status === 'not-determined' ? 'not-determined' : 'denied';
+  };
+  return [
+    { kind: 'screen', state: media('screen') },
+    {
+      kind: 'accessibility',
+      state: systemPreferences.isTrustedAccessibilityClient(false) ? 'granted' : 'denied',
+    },
+    { kind: 'microphone', state: media('microphone') },
+    { kind: 'camera', state: media('camera') },
+  ];
+}
+
+const PRIVACY_PANES: Record<PermissionKind, string> = {
+  screen: 'Privacy_ScreenCapture',
+  accessibility: 'Privacy_Accessibility',
+  microphone: 'Privacy_Microphone',
+  camera: 'Privacy_Camera',
+};
+
+/** 打开系统设置的对应隐私面板,省得用户自己在列表里找 */
+export function openPermissionSettings(kind: PermissionKind): void {
+  void shell.openExternal(
+    `x-apple.systempreferences:com.apple.preference.security?${PRIVACY_PANES[kind]}`,
+  );
+}
+
+export async function requestMediaAccess(kind: 'microphone' | 'camera'): Promise<boolean> {
+  return systemPreferences.askForMediaAccess(kind);
 }

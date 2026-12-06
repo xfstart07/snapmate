@@ -8,7 +8,7 @@
 pnpm --filter snapmate-desktop visual:audit
 ```
 
-产物:`docs/visual-audit/<YYYY-MM-DD>/` 下的 9 张 PNG(capture center / editor / editor-selection / editor-text-selection / background / OCR / HUD / history / Pin),外加 `bg-samples/` 里 6 张"预设 → 导出"样张(渐变 ×2 / 壁纸 ×2 / 模糊 ×1 / 纯色 ×1)。
+产物:`docs/visual-audit/<YYYY-MM-DD>/` 下的 9 张主界面 PNG(capture center / editor / editor-selection / editor-text-selection / background / OCR / HUD / history / Pin)、4 张设置面板(capture / recording / hotkeys / permissions)与 1 张首次权限引导(onboarding),外加 `bg-samples/` 里 6 张"预设 → 导出"样张(渐变 ×2 / 壁纸 ×2 / 模糊 ×1 / 纯色 ×1)。
 需要屏幕已解锁并授予 SnapMate 屏幕录制权限,否则用例会显式跳过。
 
 ## 记录模板
@@ -123,3 +123,11 @@ pnpm --filter snapmate-desktop visual:audit
 - 麦克风首次开启时走 `systemPreferences.askForMediaAccess`;未授权时继续录制并在日志里说明,不阻断。
 
 验证状态(2026-12-06 15:20):页面层已由 `e2e/recording.spec.ts` 断言(摄像头 canvas 中心有像素、圆外 alpha=0、输入叠加层收到点击/按键并渲染、停止后两个叠加层窗口关闭);实时入画帧验证被锁屏挡住(锁屏时 SCK `shareable displays` 为空,与 memory 中的已知限制一致),解锁后补一次带叠加层的录屏抽帧。
+
+## 2026-12-06 · M-82 设置面板 2.0 / 快捷键 / 格式 / 权限引导
+
+- 设置窗口改成 720×580 的左侧分类导航:截图与历史 / 录屏 / 快捷键 / 权限。选中项紫底浅紫字,方向键在分类间漫游;右侧内容独立滚动。截图见 `settings-capture.png`、`settings-recording.png`、`settings-hotkeys.png`、`settings-permissions.png`。
+- 快捷键:五行动态录制(区域/窗口/滚动/录屏/历史)。点击后进入「按下快捷键…」,按键实时显示为 ⌘⇧A;只按修饰键不提交,只按 Shift 不构成全局热键,Esc 取消,重复组合在提交前拦下。保存后 main 只重注册这五个热键(HUD 展示期间的 ⌘C/⌘S/Esc 不受影响),注册失败的行在按钮下方标「被其他应用占用」,可点「恢复默认」整体还原。
+- 格式:PNG / JPEG 分段控件 + 60–100 质量滑杆(仅 JPEG 显示)。JPEG 只作用于「另存为 / 保存到文件」,历史仍存无损 PNG;`saveFileAs` 顺手修正了录屏 MP4 被默认命名成 `.png` 的旧问题,非图片按原扩展名复制。
+- 权限引导:首次启动且屏幕录制或辅助功能缺失时弹一次欢迎窗口(`onboarding.png`);设置里的「权限」页随时显示屏幕录制/辅助功能/麦克风/摄像头状态,每 1.8s 轮询刷新,按钮直接打开对应系统设置面板(麦克风/摄像头未请求时先走系统授权)。
+- e2e:设置 13 条(含格式写回、真实 JPEG 文件头 FF D8、快捷键重录后 `registered:true`、冲突行标红、权限页四行),smoke 新增权限引导开合。视觉审计新增 5 张截图。

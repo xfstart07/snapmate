@@ -32,6 +32,7 @@ export default defineConfig({
           picker: resolve('src/renderer/picker/index.html'),
           history: resolve('src/renderer/history/index.html'),
           settings: resolve('src/renderer/settings/index.html'),
+          onboarding: resolve('src/renderer/onboarding/index.html'),
           hud: resolve('src/renderer/hud/index.html'),
           scroll: resolve('src/renderer/scroll/index.html'),
           pin: resolve('src/renderer/pin/index.html'),

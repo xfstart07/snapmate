@@ -25,6 +25,25 @@ test('视觉审计:九个界面', async ({ app }) => {
   const editor = await editorPage(app);
   await shot(editor, 'capture-center');
 
+  // 设置窗口的四类面板:不依赖屏幕权限,锁屏时也能留档
+  await hook(app, 'openSettings');
+  const settings = await pageWithUrl(app, '/renderer/settings/');
+  await settings.waitForSelector('.tab');
+  await shot(settings, 'settings-capture');
+  for (const tab of ['recording', 'hotkeys', 'permissions'] as const) {
+    await settings.click(`.tab[data-tab="${tab}"]`);
+    // 侧栏选中态有 120ms 颜色过渡,等它落定再截图
+    await settings.waitForTimeout(200);
+    await shot(settings, `settings-${tab}`);
+  }
+  await settings.evaluate(() => window.close());
+
+  await hook(app, 'openOnboarding');
+  const onboarding = await pageWithUrl(app, '/renderer/onboarding/');
+  await onboarding.waitForSelector('[data-permission]');
+  await shot(onboarding, 'onboarding');
+  await onboarding.evaluate(() => window.close());
+
   await skipWithoutScreenAccess(app);
 
   await editorWithRegionCapture(app);

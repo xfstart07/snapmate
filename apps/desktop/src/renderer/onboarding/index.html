@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'"
+    />
+    <title>欢迎使用 SnapMate</title>
+    <link rel="stylesheet" href="../shared/kit.css" />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <main class="wrap">
+      <header class="hero">
+        <div class="logo" aria-hidden="true">
+          <svg viewBox="0 0 28 28" fill="none">
+            <rect x="4" y="7" width="20" height="15" rx="4" stroke="currentColor" stroke-width="1.8" />
+            <circle cx="14" cy="14.5" r="4" stroke="currentColor" stroke-width="1.8" />
+            <path d="M10 7l1.2-2h5.6L18 7" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+          </svg>
+        </div>
+        <h1>欢迎使用 SnapMate</h1>
+        <p>还需要两项系统权限,截图、滚动与录屏才能完整工作。</p>
+      </header>
+
+      <section class="card">
+        <div class="perm" data-permission="screen">
+          <div class="permIcon" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none">
+              <rect x="2.75" y="3.75" width="14.5" height="10" rx="2" stroke="currentColor" stroke-width="1.5" />
+              <path d="M7 17h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+            </svg>
+          </div>
+          <div class="permTxt">
+            <b>屏幕录制</b>
+            <p>截图、录屏与滚动截图的基础权限。授权后需要重启 SnapMate。</p>
+          </div>
+          <div class="permActions">
+            <span class="state" data-state="denied">未授权</span>
+            <button class="btn" type="button" data-open="screen">打开系统设置</button>
+          </div>
+        </div>
+        <div class="perm" data-permission="accessibility">
+          <div class="permIcon" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none">
+              <path d="M10 3.25 16 5.5v4.25c0 3.6-2.5 6-6 7-3.5-1-6-3.4-6-7V5.5L10 3.25Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+              <path d="m7.5 10 1.75 1.75L12.75 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+          <div class="permTxt">
+            <b>辅助功能</b>
+            <p>滚动截图的自动滚动,以及录屏时的点击 / 按键高亮。</p>
+          </div>
+          <div class="permActions">
+            <span class="state" data-state="denied">未授权</span>
+            <button class="btn" type="button" data-open="accessibility">打开系统设置</button>
+          </div>
+        </div>
+      </section>
+
+      <p class="hint">授权后回到这里,状态会自动刷新。以后也可以在 设置 → 权限 里查看。</p>
+
+      <footer class="foot">
+        <button id="done" class="primary" type="button">开始使用</button>
+      </footer>
+    </main>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

@@ -26,10 +26,14 @@ import { HistoryStore } from './history';
 import { HUD_THUMB_MAX, HudManager } from './hud';
 import { createHudSurface } from './hudWindow';
 import { OcrService } from './ocr';
+import { openOnboardingWindow } from './onboardingWindow';
 import { dragLog, registerIpc, searchHistory } from './ipc';
 import { installAppMenu } from './menu';
 import { OverlayManager } from './overlay';
 import {
+  openPermissionSettings,
+  permissionSnapshot,
+  requestMediaAccess,
   requestScreenAccess,
   screenAccessProbe,
   warnNoScreenAccess,
@@ -41,7 +45,12 @@ import { ScrollController, type ScrollTarget } from './scrollCapture';
 import { createScrollSurface } from './scrollPanelWindow';
 import { SettingsStore } from './settings';
 import { openSettingsWindow } from './settingsWindow';
-import { registerShortcuts, unregisterShortcuts } from './shortcuts';
+import {
+  rebindShortcuts,
+  registerShortcuts,
+  shortcutStatus,
+  unregisterShortcuts,
+} from './shortcuts';
 import { Shield } from './shield';
 import type { PostedEvent } from './shieldProtocol';
 import type { RawFrame, StitchState } from './stitch';
@@ -105,7 +114,7 @@ ocr.onIndexed((id) => {
 const pins = new PinManager({
   openInEditor: (path) => showInEditor(path),
   copy: copyFileToClipboard,
-  saveAs: (win, path) => saveFileAs(win, path),
+  saveAs: (win, path) => saveFileAs(win, path, settings.get()),
 });
 
 /**
@@ -188,7 +197,7 @@ const hud = new HudManager({
   shortcuts: hudShortcuts,
   actions: {
     copy: copyFileToClipboard,
-    save: (path) => saveFileAs(null, path),
+    save: (path) => saveFileAs(null, path, settings.get()),
     pin: async (path) => {
       await pins.pin(path);
     },
@@ -736,7 +745,11 @@ app.whenReady().then(() => {
   }
   history.sweep(settings.get().historyDays);
   // 保留期改完立即生效:store 是唯一出口,这里只跟着最新的天数清理
-  settings.onChange(() => history.sweep(settings.get().historyDays));
+  settings.onChange(() => {
+    history.sweep(settings.get().historyDays);
+    // 快捷键改完立即生效;冲突只反映在设置页的状态里,不打断保存
+    rebindShortcuts(settings.get());
+  });
   // 旧截图的 OCR 索引只补最近 50 张,更老的等搜索命中时再看需求
   for (const entry of history.list().slice(0, 50)) ocr.enqueue(entry.id, entry.path);
   // 启动即打开编辑器:应用有 Dock 图标,启动后什么都不出现会被当成"打不开"。
@@ -761,13 +774,16 @@ app.whenReady().then(() => {
     pinLastCapture,
     openSettings: () => void openSettingsWindow(),
   });
-  registerShortcuts({
-    regionCapture: () => void runRegionCapture(),
-    windowCapture: () => void runWindowCapture(),
-    scrollCapture: runScrollCapture,
-    regionRecording: () => void runRegionRecording(),
-    openHistory,
-  });
+  registerShortcuts(
+    {
+      regionCapture: () => void runRegionCapture(),
+      windowCapture: () => void runWindowCapture(),
+      scrollCapture: runScrollCapture,
+      regionRecording: () => void runRegionRecording(),
+      openHistory,
+    },
+    settings.get(),
+  );
   registerIpc({
     history,
     pins,
@@ -779,7 +795,21 @@ app.whenReady().then(() => {
     openSettings: () => openSettingsWindow(),
     capture: (mode) => captureActions[mode](),
     stopRecording,
+    shortcutStatus,
+    permissionStatus: permissionSnapshot,
+    openPermissionSettings,
+    requestMediaAccess,
   });
+
+  // 首次启动的权限引导:只弹一次;测试环境跳过,免得每个用例都被欢迎窗口干扰
+  if (!isTest && !settings.get().onboardingDone) {
+    settings.update({ onboardingDone: true });
+    const missing = permissionSnapshot().some(
+      (item) =>
+        (item.kind === 'screen' || item.kind === 'accessibility') && item.state !== 'granted',
+    );
+    if (missing) openOnboardingWindow();
+  }
 
   // e2e 钩子:仅测试环境暴露触发入口,避免 e2e 依赖全局热键
   if (isTest) {
@@ -794,6 +824,7 @@ app.whenReady().then(() => {
       scrollCancel: () => scrollCapture.cancel(),
       openHistory: () => openHistory(),
       openSettings: () => void openSettingsWindow(),
+      openOnboarding: () => void openOnboardingWindow(),
       getSettings: () => settings.get(),
       setSettings: (patch: unknown) => settings.update(patch),
       pinLastCapture: () => pinLastCapture(),

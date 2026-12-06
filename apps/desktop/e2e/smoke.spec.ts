@@ -80,3 +80,21 @@ test('编辑器关掉后,点 Dock 图标会重新打开', async ({ app }) => {
   await expect(reopened).toHaveTitle('SnapMate');
   expect(await reopened.evaluate(() => document.visibilityState)).toBe('visible');
 });
+
+test('权限引导:窗口列出屏幕录制与辅助功能,可关闭', async ({ app }) => {
+  await editorPage(app);
+  await hook(app, 'openOnboarding');
+  const win = await pageWithUrl(app, '/renderer/onboarding/');
+  await expect(win).toHaveTitle('欢迎使用 SnapMate');
+  await expect(win.locator('[data-permission]')).toHaveCount(2);
+  await expect(win.locator('[data-permission="screen"] .state')).toHaveText(
+    /已授权|未授权|未请求/,
+  );
+  await expect(win.locator('[data-permission="accessibility"] .state')).toHaveText(
+    /已授权|未授权|未请求/,
+  );
+  await win.click('#done');
+  await expect
+    .poll(async () => (await app.windows()).some((w) => w.url().includes('/renderer/onboarding/')))
+    .toBe(false);
+});

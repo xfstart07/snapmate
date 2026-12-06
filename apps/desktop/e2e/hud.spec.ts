@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DEFAULT_SETTINGS } from '../src/main/settings';
 import {
   canvasDrag,
   editorDoc,
@@ -382,12 +383,8 @@ test('设置窗口里的「截图后」切换后立刻影响下一次截图', as
   await win.click('#after-capture button:has-text("编辑器")');
   await expect(win.locator('#after-capture button[aria-checked="true"]')).toHaveText('编辑器');
   expect(await hook(app, 'getSettings')).toEqual({
+    ...DEFAULT_SETTINGS,
     afterCapture: 'editor',
-    historyDays: 30,
-    recordMic: false,
-    recordCamera: false,
-    recordClicks: false,
-    recordKeys: false,
   });
 
   const editor = await editorPage(app);

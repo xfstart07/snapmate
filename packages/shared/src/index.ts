@@ -28,6 +28,28 @@ export const SOURCE_LABEL: Record<CaptureSource | 'unknown', string> = {
   unknown: '其他',
 };
 
+/** 可自定义的全局快捷键 */
+export const SHORTCUT_ACTIONS = ['region', 'window', 'scroll', 'recording', 'history'] as const;
+export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
+
+/** main 注册完快捷键后的真实结果;registered=false 表示被别的应用占用 */
+export interface ShortcutStatus {
+  action: ShortcutAction;
+  accelerator: string;
+  registered: boolean;
+}
+
+/** 导出图片的编码格式;JPEG 只影响「另存为/保存到文件」,历史仍存 PNG */
+export type ExportFormat = 'png' | 'jpeg';
+
+export type PermissionKind = 'screen' | 'accessibility' | 'microphone' | 'camera';
+export type PermissionState = 'granted' | 'denied' | 'not-determined';
+
+export interface PermissionStatus {
+  kind: PermissionKind;
+  state: PermissionState;
+}
+
 /**
  * 用户设置:main 是唯一 owner,renderer 只读快照、发意图。
  * 新增设置项 = 这里加字段 + main/settings.ts 的校验表加一行。
@@ -45,6 +67,22 @@ export interface Settings {
   recordClicks: boolean;
   /** 录屏时显示按键 */
   recordKeys: boolean;
+  /** 保存/另存为的图片格式 */
+  exportFormat: ExportFormat;
+  /** JPEG 质量 60–100 */
+  exportQuality: number;
+  /** 全局快捷键:区域截图 */
+  hotkeyRegion: string;
+  /** 全局快捷键:窗口截图 */
+  hotkeyWindow: string;
+  /** 全局快捷键:滚动截图 */
+  hotkeyScroll: string;
+  /** 全局快捷键:区域录屏 */
+  hotkeyRecording: string;
+  /** 全局快捷键:历史记录 */
+  hotkeyHistory: string;
+  /** 首次权限引导是否已展示过 */
+  onboardingDone: boolean;
 }
 
 /** main 暴露给 renderer 的桥(由 preload 通过 contextBridge 挂到 window.snapmate) */
@@ -116,6 +154,14 @@ export interface SnapmateBridge {
   setSettings(patch: Partial<Settings>): Promise<Settings>;
   /** main 落盘后广播;返回取消订阅 */
   onSettingsChanged(cb: (settings: Settings) => void): () => void;
+  /** 当前全局快捷键的注册结果(设置页显示冲突) */
+  hotkeyStatus(): Promise<ShortcutStatus[]>;
+  /** 屏幕录制 / 辅助功能 / 麦克风 / 摄像头权限现状 */
+  permissionsStatus(): Promise<PermissionStatus[]>;
+  /** 打开系统设置的对应隐私面板 */
+  openPermissionSettings(kind: PermissionKind): void;
+  /** 麦克风/摄像头走系统授权;其他类型返回当前状态 */
+  requestMediaAccess(kind: 'microphone' | 'camera'): Promise<boolean>;
 }
 
 /** 录制服务的结果 */

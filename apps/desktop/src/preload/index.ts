@@ -3,8 +3,11 @@ import type {
   AppInfo,
   CaptureResult,
   CaptureSource,
+  PermissionKind,
+  PermissionStatus,
   RecordingResult,
   Settings,
+  ShortcutStatus,
   SnapmateBridge,
 } from '@snapmate/shared';
 
@@ -77,6 +80,13 @@ const bridge: SnapmateBridge = {
       ipcRenderer.removeListener('settings:changed', handler);
     };
   },
+  hotkeyStatus: (): Promise<ShortcutStatus[]> => ipcRenderer.invoke('settings:hotkeys'),
+  permissionsStatus: (): Promise<PermissionStatus[]> => ipcRenderer.invoke('permissions:status'),
+  openPermissionSettings: (kind: PermissionKind): void => {
+    ipcRenderer.send('permissions:open', kind);
+  },
+  requestMediaAccess: (kind: 'microphone' | 'camera'): Promise<boolean> =>
+    ipcRenderer.invoke('permissions:request', kind),
 };
 
 contextBridge.exposeInMainWorld('snapmate', bridge);

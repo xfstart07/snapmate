@@ -11,95 +11,213 @@
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
-    <main class="content">
-      <h2 class="section">截图与历史</h2>
-      <section class="card">
-        <div class="row">
-          <div class="txt">
-            <b>截图后</b>
-            <p>在屏幕右下角显示可操作的缩略图;不打断你正在使用的应用。</p>
-          </div>
-          <div id="after-capture" class="seg" role="radiogroup" aria-label="截图后"></div>
-        </div>
-        <div class="row">
-          <div class="txt">
-            <b>历史记录保留</b>
-            <p>超过期限的截图与录屏会自动从历史中移除,已贴到屏幕的不受影响。</p>
-          </div>
-          <div id="history-days" class="seg" role="radiogroup" aria-label="历史记录保留"></div>
-        </div>
-      </section>
+    <div class="shell">
+      <aside class="side">
+        <div class="brand">设置</div>
+        <nav id="tabs" class="tabs" role="tablist" aria-label="设置分类" aria-orientation="vertical">
+          <button class="tab" type="button" role="tab" data-tab="capture" aria-selected="true" aria-controls="panel-capture">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M4 7V5.5A1.5 1.5 0 0 1 5.5 4H7M13 4h1.5A1.5 1.5 0 0 1 16 5.5V7M16 13v1.5a1.5 1.5 0 0 1-1.5 1.5H13M7 16H5.5A1.5 1.5 0 0 1 4 14.5V13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+            </svg>
+            <span>截图与历史</span>
+          </button>
+          <button class="tab" type="button" role="tab" data-tab="recording" aria-selected="false" aria-controls="panel-recording" tabindex="-1">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <rect x="2.75" y="5.5" width="10.5" height="9" rx="2" stroke="currentColor" stroke-width="1.5" />
+              <path d="m13.25 9 3.25-1.75v5.5L13.25 11" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+            </svg>
+            <span>录屏</span>
+          </button>
+          <button class="tab" type="button" role="tab" data-tab="hotkeys" aria-selected="false" aria-controls="panel-hotkeys" tabindex="-1">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <rect x="2.5" y="5" width="15" height="10" rx="2" stroke="currentColor" stroke-width="1.5" />
+              <path d="M5.5 8h.01M8.5 8h.01M11.5 8h.01M14.5 8h.01M6.5 11.5h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+            </svg>
+            <span>快捷键</span>
+          </button>
+          <button class="tab" type="button" role="tab" data-tab="permissions" aria-selected="false" aria-controls="panel-permissions" tabindex="-1">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M10 3.25 16 5.5v4.25c0 3.6-2.5 6-6 7-3.5-1-6-3.4-6-7V5.5L10 3.25Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+              <path d="m7.5 10 1.75 1.75L12.75 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>权限</span>
+          </button>
+        </nav>
+        <p class="sideFoot">SnapMate</p>
+      </aside>
 
-      <h2 class="section">录屏</h2>
-      <section class="card">
-        <div class="row">
-          <div class="txt">
-            <b>麦克风</b>
-            <p>同时录入你的声音。首次开启需要在系统设置里允许。</p>
+      <main class="content">
+        <section id="panel-capture" class="panel" role="tabpanel" data-panel="capture">
+          <h2 class="section">截图与历史</h2>
+          <section class="card">
+            <div class="row">
+              <div class="txt">
+                <b>截图后</b>
+                <p>在屏幕右下角显示可操作的缩略图;不打断你正在使用的应用。</p>
+              </div>
+              <div id="after-capture" class="seg" role="radiogroup" aria-label="截图后"></div>
+            </div>
+            <div class="row">
+              <div class="txt">
+                <b>历史记录保留</b>
+                <p>超过期限的截图与录屏会自动从历史中移除,已贴到屏幕的不受影响。</p>
+              </div>
+              <div id="history-days" class="seg" role="radiogroup" aria-label="历史记录保留"></div>
+            </div>
+          </section>
+
+          <h2 class="section">保存</h2>
+          <section class="card">
+            <div class="row">
+              <div class="txt">
+                <b>图片格式</b>
+                <p>另存为与「保存到文件」使用;历史里始终保留无损 PNG。</p>
+              </div>
+              <div id="export-format" class="seg" role="radiogroup" aria-label="图片格式"></div>
+            </div>
+            <div class="row" id="quality-row" hidden>
+              <div class="txt">
+                <b>JPEG 质量</b>
+                <p>质量越高文件越大;90 适合大多数截图。</p>
+              </div>
+              <div class="rangeWrap">
+                <input id="export-quality" type="range" min="60" max="100" step="1" aria-label="JPEG 质量" />
+                <output id="export-quality-out" for="export-quality">90</output>
+              </div>
+            </div>
+          </section>
+          <p class="foot">更改立即生效。</p>
+        </section>
+
+        <section id="panel-recording" class="panel" role="tabpanel" data-panel="recording" hidden>
+          <h2 class="section">录屏</h2>
+          <section class="card">
+            <div class="row">
+              <div class="txt">
+                <b>麦克风</b>
+                <p>同时录入你的声音。首次开启需要在系统设置里允许。</p>
+              </div>
+              <button id="record-mic" class="switch" type="button" role="switch" aria-checked="false" aria-label="录屏时录入麦克风">
+                <span class="knob"></span>
+              </button>
+            </div>
+            <div class="row">
+              <div class="txt">
+                <b>摄像头气泡</b>
+                <p>在录制区域的右下角显示摄像头画面,可直接拖动位置。</p>
+              </div>
+              <button id="record-camera" class="switch" type="button" role="switch" aria-checked="false" aria-label="录屏时显示摄像头气泡">
+                <span class="knob"></span>
+              </button>
+            </div>
+            <div class="row">
+              <div class="txt">
+                <b>点击高亮</b>
+                <p>点击的位置出现一圈涟漪,演示和教程里最容易看清操作。</p>
+              </div>
+              <button id="record-clicks" class="switch" type="button" role="switch" aria-checked="false" aria-label="录屏时高亮点击">
+                <span class="knob"></span>
+              </button>
+            </div>
+            <div class="row">
+              <div class="txt">
+                <b>按键显示</b>
+                <p>在画面底部显示刚按下的按键与组合键。</p>
+              </div>
+              <button id="record-keys" class="switch" type="button" role="switch" aria-checked="false" aria-label="录屏时显示按键">
+                <span class="knob"></span>
+              </button>
+            </div>
+          </section>
+          <p class="foot">录屏相关设置在下一次录制时生效。</p>
+        </section>
+
+        <section id="panel-hotkeys" class="panel" role="tabpanel" data-panel="hotkeys" hidden>
+          <h2 class="section">全局快捷键</h2>
+          <section class="card">
+            <div class="row hotrow">
+              <div class="txt"><b>区域截图</b><p>拖选一块区域,送进速览或编辑器。</p></div>
+              <div class="hotkeyWrap">
+                <button class="hotkey" type="button" data-field="hotkeyRegion" aria-label="区域截图快捷键"></button>
+                <span class="conflict" hidden>被其他应用占用</span>
+              </div>
+            </div>
+            <div class="row hotrow">
+              <div class="txt"><b>窗口截图</b><p>点击一个窗口,整窗截取。</p></div>
+              <div class="hotkeyWrap">
+                <button class="hotkey" type="button" data-field="hotkeyWindow" aria-label="窗口截图快捷键"></button>
+                <span class="conflict" hidden>被其他应用占用</span>
+              </div>
+            </div>
+            <div class="row hotrow">
+              <div class="txt"><b>滚动截图</b><p>选窗后逐帧滚动并拼接成长图。</p></div>
+              <div class="hotkeyWrap">
+                <button class="hotkey" type="button" data-field="hotkeyScroll" aria-label="滚动截图快捷键"></button>
+                <span class="conflict" hidden>被其他应用占用</span>
+              </div>
+            </div>
+            <div class="row hotrow">
+              <div class="txt"><b>区域录屏</b><p>框选区域开始录制。</p></div>
+              <div class="hotkeyWrap">
+                <button class="hotkey" type="button" data-field="hotkeyRecording" aria-label="区域录屏快捷键"></button>
+                <span class="conflict" hidden>被其他应用占用</span>
+              </div>
+            </div>
+            <div class="row hotrow">
+              <div class="txt"><b>历史记录</b><p>随时翻看最近的截图与录屏。</p></div>
+              <div class="hotkeyWrap">
+                <button class="hotkey" type="button" data-field="hotkeyHistory" aria-label="历史记录快捷键"></button>
+                <span class="conflict" hidden>被其他应用占用</span>
+              </div>
+            </div>
+          </section>
+          <div class="panelFoot">
+            <p class="foot">点击快捷键,然后按下新的组合;Esc 取消。至少包含 ⌘、⌃ 或 ⌥。</p>
+            <button id="reset-hotkeys" class="linkBtn" type="button">恢复默认</button>
           </div>
-          <button
-            id="record-mic"
-            class="switch"
-            type="button"
-            role="switch"
-            aria-checked="false"
-            aria-label="录屏时录入麦克风"
-          >
-            <span class="knob"></span>
-          </button>
-        </div>
-        <div class="row">
-          <div class="txt">
-            <b>摄像头气泡</b>
-            <p>在录制区域的右下角显示摄像头画面,可直接拖动位置。</p>
+        </section>
+
+        <section id="panel-permissions" class="panel" role="tabpanel" data-panel="permissions" hidden>
+          <h2 class="section">系统权限</h2>
+          <section class="card">
+            <div class="row" data-permission="screen">
+              <div class="txt"><b>屏幕录制</b><p>截图、录屏与滚动截图的基础权限;修改后需重启 SnapMate。</p></div>
+              <div class="permActions">
+                <span class="permState" data-state="denied">检测中…</span>
+                <button class="btn" type="button" data-open="screen">打开系统设置</button>
+              </div>
+            </div>
+            <div class="row" data-permission="accessibility">
+              <div class="txt"><b>辅助功能</b><p>滚动截图的自动滚动,以及录屏时的点击/按键高亮。</p></div>
+              <div class="permActions">
+                <span class="permState" data-state="denied">检测中…</span>
+                <button class="btn" type="button" data-open="accessibility">打开系统设置</button>
+              </div>
+            </div>
+            <div class="row" data-permission="microphone">
+              <div class="txt"><b>麦克风</b><p>录屏时录入声音;只有打开「麦克风」开关才会用到。</p></div>
+              <div class="permActions">
+                <span class="permState" data-state="denied">检测中…</span>
+                <button class="btn" type="button" data-open="microphone">打开系统设置</button>
+              </div>
+            </div>
+            <div class="row" data-permission="camera">
+              <div class="txt"><b>摄像头</b><p>录屏时显示摄像头气泡。</p></div>
+              <div class="permActions">
+                <span class="permState" data-state="denied">检测中…</span>
+                <button class="btn" type="button" data-open="camera">打开系统设置</button>
+              </div>
+            </div>
+          </section>
+          <div class="panelFoot">
+            <p class="foot">在系统设置里改完后回到这里,状态会自动刷新。</p>
+            <button id="refresh-permissions" class="linkBtn" type="button">重新检测</button>
           </div>
-          <button
-            id="record-camera"
-            class="switch"
-            type="button"
-            role="switch"
-            aria-checked="false"
-            aria-label="录屏时显示摄像头气泡"
-          >
-            <span class="knob"></span>
-          </button>
-        </div>
-        <div class="row">
-          <div class="txt">
-            <b>点击高亮</b>
-            <p>点击的位置出现一圈涟漪,演示和教程里最容易看清操作。</p>
-          </div>
-          <button
-            id="record-clicks"
-            class="switch"
-            type="button"
-            role="switch"
-            aria-checked="false"
-            aria-label="录屏时高亮点击"
-          >
-            <span class="knob"></span>
-          </button>
-        </div>
-        <div class="row">
-          <div class="txt">
-            <b>按键显示</b>
-            <p>在画面底部显示刚按下的按键与组合键。</p>
-          </div>
-          <button
-            id="record-keys"
-            class="switch"
-            type="button"
-            role="switch"
-            aria-checked="false"
-            aria-label="录屏时显示按键"
-          >
-            <span class="knob"></span>
-          </button>
-        </div>
-      </section>
-      <p class="foot">更改立即生效;录屏相关设置在下一次录制时生效。</p>
-      <p id="error" class="error" role="alert" hidden></p>
-    </main>
+        </section>
+
+        <p id="error" class="error" role="alert" hidden></p>
+      </main>
+    </div>
 
     <script type="module" src="./src/main.ts"></script>
   </body>

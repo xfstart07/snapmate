@@ -47,6 +47,48 @@ describe('sanitizeSettings', () => {
     }
   });
 
+  it('导出格式只认 png / jpeg,质量只认 60–100 的整数', () => {
+    expect(sanitizeSettings({ exportFormat: 'jpeg' }).exportFormat).toBe('jpeg');
+    for (const bad of ['JPEG', 'jpg', '', null, 1]) {
+      expect(sanitizeSettings({ exportFormat: bad }).exportFormat).toBe('png');
+    }
+    expect(sanitizeSettings({ exportQuality: 60 }).exportQuality).toBe(60);
+    expect(sanitizeSettings({ exportQuality: 100 }).exportQuality).toBe(100);
+    for (const bad of [59, 101, 90.5, '80', null, Number.NaN]) {
+      expect(sanitizeSettings({ exportQuality: bad }).exportQuality).toBe(90);
+    }
+  });
+
+  it('快捷键只收「修饰键 + 已知按键」,并去重修饰键', () => {
+    expect(sanitizeSettings({ hotkeyRegion: 'Command+Shift+A' }).hotkeyRegion).toBe(
+      'Command+Shift+A',
+    );
+    expect(sanitizeSettings({ hotkeyRegion: 'Shift+Command+Shift+K' }).hotkeyRegion).toBe(
+      'Shift+Command+K',
+    );
+    for (const bad of [
+      'A',
+      'Shift+A',
+      'Command+',
+      'Command+Shift+Ö',
+      'Command+Shift+NotAKey',
+      '',
+      null,
+      42,
+    ]) {
+      expect(sanitizeSettings({ hotkeyRegion: bad }).hotkeyRegion).toBe(
+        DEFAULT_SETTINGS.hotkeyRegion,
+      );
+    }
+  });
+
+  it('onboardingDone 只认 boolean', () => {
+    expect(sanitizeSettings({ onboardingDone: true }).onboardingDone).toBe(true);
+    for (const bad of [1, 'true', null, {}]) {
+      expect(sanitizeSettings({ onboardingDone: bad }).onboardingDone).toBe(false);
+    }
+  });
+
   it('负数 / 小数 / 字符串 / NaN 各自回落默认', () => {
     for (const raw of [
       { historyDays: -1 },
