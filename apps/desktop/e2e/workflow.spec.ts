@@ -188,6 +188,10 @@ test('贴图:悬停工具条缩放 / 透明度 / 右键菜单 / Esc 关闭', asy
     .poll(() => hook(app, 'pinStates').then((s) => s[0].zoom))
     .toBeLessThan(zoomed.zoom);
 
+  // 点缩放读数 = 回到 100%
+  await pin.click('#zoomLabel');
+  await expect.poll(() => hook(app, 'pinStates').then((s) => s[0].zoom)).toBe(1);
+
   // 透明度滑杆
   await pin.locator('#opacity').evaluate((el) => {
     (el as HTMLInputElement).value = '40';

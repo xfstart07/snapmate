@@ -15,9 +15,12 @@ const params = new URLSearchParams(location.search);
 img.src = encodeURI(`file://${params.get('image') ?? ''}`);
 
 /* ---------- 工具条 ---------- */
-const zoomLabel = document.createElement('span');
+const zoomLabel = document.createElement('button');
 zoomLabel.id = 'zoomLabel';
+zoomLabel.type = 'button';
 zoomLabel.textContent = '—';
+zoomLabel.dataset['tip'] = '重置为 100%';
+zoomLabel.setAttribute('aria-label', '重置缩放为 100%');
 const opacity = document.createElement('input');
 opacity.id = 'opacity';
 opacity.type = 'range';
@@ -47,6 +50,7 @@ ctrl.append(
 
 document.querySelector('#zoom-out')!.addEventListener('click', () => pin.zoomBy(1 / 1.25));
 document.querySelector('#zoom-in')!.addEventListener('click', () => pin.zoomBy(1.25));
+zoomLabel.addEventListener('click', () => pin.zoomTo(1));
 document.querySelector('#opacityLabel')!.addEventListener('click', () => {
   // 点图标在 100% / 50% 之间切换,不开滑块也能快速半透明
   pin.setOpacity(current.opacity > 0.75 ? 0.5 : 1);

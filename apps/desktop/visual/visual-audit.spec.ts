@@ -111,6 +111,10 @@ test('视觉审计:九个界面', async ({ app }) => {
   await hook(app, 'pinLastCapture');
   const pin = await pageWithUrl(app, '/renderer/pin/');
   await pin.waitForLoadState('domcontentloaded');
+  // 贴图的工具坞只在悬停时出现:先悬停再截,审计看到的才是真实交互态
+  const pinBox = await pin.locator('#img').boundingBox();
+  if (pinBox) await pin.mouse.move(pinBox.x + pinBox.width / 2, pinBox.y + pinBox.height / 2);
+  await pin.waitForTimeout(250);
   await shot(pin, 'pin');
 
   expect(true).toBe(true);
