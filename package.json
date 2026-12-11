@@ -1,7 +1,7 @@
 {
   "name": "snapmate",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "CleanShot X 风格的开源截图 · 标注 · 录屏工具",
   "scripts": {
     "dev": "pnpm --filter snapmate-desktop dev",

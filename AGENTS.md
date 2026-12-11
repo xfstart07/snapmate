@@ -48,7 +48,7 @@ pnpm dev / build / test / e2e / typecheck
 
 3. **一次改多个功能**:跑这些功能对应 spec 的并集,仍不跑全量。
 4. **阶段收尾**:默认仍只跑受影响 spec;只有用户明确要求,或改动横跨 3 个以上窗口且没有明确映射时,才跑一次全量 `pnpm e2e`。
-5. **发布前**:才允许跑全量 `pnpm e2e:packaged` + DMG 校验。
+5. **发布**:推送 `v*` tag 触发 `.github/workflows/release.yml`,在 GitHub Actions 的 macOS arm64 runner 上构建 DMG 并创建 Release;本地不再手工打包上传。CI 跑 typecheck 与单元测试,不跑 e2e(macOS runner 无法授予屏幕录制/辅助功能)。全量打包 e2e 只在用户要求时由维护者在本机执行。
 6. UI 变更仍需真机截图;截图流程见 `docs/visual-audit.md`。
 
 命令示例:`pnpm --filter snapmate-desktop e2e e2e/settings.spec.ts`(需要多个时并列传多个文件)。

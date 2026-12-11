@@ -1,0 +1,73 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  macos-arm64:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Check arch and tag
+        run: |
+          test "$(uname -m)" = "arm64"
+          VERSION="$(node -p "require('./package.json').version")"
+          test "v$VERSION" = "$GITHUB_REF_NAME"
+
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm dist
+
+      - name: Verify bundle
+        run: |
+          APP="apps/desktop/dist/mac-arm64/SnapMate.app"
+          test -x "$APP/Contents/MacOS/SnapMate"
+          for helper in inputwatch ocr screenrec shield winlist; do
+            test -x "$APP/Contents/Resources/native/$helper"
+          done
+          file "$APP/Contents/MacOS/SnapMate" | grep -q arm64
+          hdiutil verify apps/desktop/dist/SnapMate-*-arm64.dmg
+          codesign --verify --deep --strict "$APP"
+          shasum -a 256 apps/desktop/dist/SnapMate-*-arm64.dmg
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES=".github/release-notes/${GITHUB_REF_NAME}.md"
+          SHA="$(shasum -a 256 apps/desktop/dist/SnapMate-*-arm64.dmg | awk '{print $1}')"
+          if [ -f "$NOTES" ]; then
+            sed "s/{{SHA256}}/$SHA/" "$NOTES" > /tmp/release-notes.md
+            gh release create "$GITHUB_REF_NAME" \
+              apps/desktop/dist/SnapMate-*-arm64.dmg \
+              apps/desktop/dist/SnapMate-*-arm64.dmg.blockmap \
+              --title "SnapMate ${GITHUB_REF_NAME#v}" \
+              --notes-file /tmp/release-notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              apps/desktop/dist/SnapMate-*-arm64.dmg \
+              apps/desktop/dist/SnapMate-*-arm64.dmg.blockmap \
+              --title "SnapMate ${GITHUB_REF_NAME#v}" \
+              --generate-notes
+          fi

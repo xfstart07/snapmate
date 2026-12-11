@@ -54,7 +54,7 @@ SnapMate 复刻 CleanShot X 的核心体验:一键截屏 → 即时标注 → �
 
 ## 下载和安装(macOS Apple Silicon)
 
-从 [GitHub Releases](../../releases/latest) 下载 `SnapMate-0.3.0-arm64.dmg`,打开后把 SnapMate 拖进「应用程序」即可。
+从 [GitHub Releases](../../releases/latest) 下载 `SnapMate-0.3.1-arm64.dmg`,打开后把 SnapMate 拖进「应用程序」即可。
 
 最新版是 **ad-hoc 签名,未经 Apple 公证**。首次打开可能提示「无法打开,因为苹果无法检查它是否包含恶意软件」:
 
@@ -118,6 +118,8 @@ pnpm dist     # 打 DMG(macOS arm64;产物在 apps/desktop/dist/)
 pnpm e2e:packaged  # 构建 + 打包 + 在打包产物上跑全套 e2e
 pnpm make:icons  # 改了 apps/desktop/resources/*.svg 后重新生成 app 图标与菜单栏图标
 ```
+
+发布:推送 `v*` tag 触发 `.github/workflows/release.yml`,在 GitHub Actions 的 macOS arm64 runner 上构建 DMG 并创建 Release。发布说明放在 `.github/release-notes/<tag>.md`。
 
 E2E 说明:截屏相关用例需要终端宿主拥有 macOS「屏幕录制」权限;无权限的用例会显式跳过,而不是静默变黑。
 
