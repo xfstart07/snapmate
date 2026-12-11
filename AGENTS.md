@@ -23,15 +23,35 @@ pnpm dev / build / test / e2e / typecheck
 
 ## 完成定义
 
-实现 + 测试证明 + 真机验证,三者齐备才算完成。提交前跑 `pnpm typecheck && pnpm test`。e2e 因权限跳过时,必须在输出中显式说明,不得静默。
+实现 + 测试证明 + 真机验证,三者齐备才算完成。每次提交前必跑 `pnpm typecheck && pnpm test`,以及**本次改动对应的 e2e spec**(见下)。e2e 因权限跳过时,必须在输出中显式说明,不得静默。
 
-## e2e 执行策略(用户明确要求:不要每次全量)
+## e2e 执行策略(用户明确要求:只跑修改的功能,禁止每次全量)
 
-- 开发中只跑受影响的 spec:改标注/渲染跑 `annotation/effects`;改 HUD 跑 `hud`;改历史跑 `history/workflow`;改焦点/挡板跑 `focus`;改设置跑 `settings`;改窗口/打包跑 `smoke/packaged`。
-- 每个功能单元收尾:必跑 `pnpm typecheck && pnpm test` + 相关 spec。
-- 阶段收尾(一组相关窗口做完)或改动横跨多个窗口时:跑一次全量 `pnpm e2e`。
-- 发布/打包前:跑全量 `pnpm e2e:packaged` + DMG 校验;平时不重复全量。
-- UI 变更仍需真机截图;截图流程见 `docs/visual-audit.md`。
+默认只跑本次改动直接覆盖的 spec。功能开发中**禁止**跑全量 `pnpm e2e` 或 `pnpm e2e:packaged`;全量只在发布前执行。
+
+1. **动手前列出测试范围**:根据改动文件写下这次要跑的 spec 清单,收尾报告里写明「跑了哪些 spec、结果如何」;有 spec 没跑要说明原因。
+2. **按改动选最小范围**:
+
+   | 改动 | 必须跑的 spec |
+   |---|---|
+   | 标注引擎 / 渲染 (`packages/annotator`, 编辑器绘制/导出) | `annotation` `effects` |
+   | 编辑器 UI / 工具条 / 属性条 / 工程 | `annotation` `project` `workflow` |
+   | HUD / 速览卡 | `hud` |
+   | 历史 / 搜索 / 导入 | `history` `workflow` |
+   | 设置 / 权限 / 快捷键 | `settings` `smoke` |
+   | 截图入口 / 选区 / 窗口 | `region` `window` `smoke` |
+   | 焦点 / 挡板 | `focus` |
+   | 滚动截图 | `scroll` |
+   | 录屏 / 摄像头 / 输入层 | `recording` |
+   | OCR | `ocr` |
+   | 打包 / 原生助手 / 文件关联 | `smoke` `packaged`(只打包 dir,不跑全量) |
+
+3. **一次改多个功能**:跑这些功能对应 spec 的并集,仍不跑全量。
+4. **阶段收尾**:默认仍只跑受影响 spec;只有用户明确要求,或改动横跨 3 个以上窗口且没有明确映射时,才跑一次全量 `pnpm e2e`。
+5. **发布前**:才允许跑全量 `pnpm e2e:packaged` + DMG 校验。
+6. UI 变更仍需真机截图;截图流程见 `docs/visual-audit.md`。
+
+命令示例:`pnpm --filter snapmate-desktop e2e e2e/settings.spec.ts`(需要多个时并列传多个文件)。
 
 ## 质量铁律(用户明确要求:200% 于 CleanShot)
 
