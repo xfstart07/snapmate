@@ -70,6 +70,11 @@ export class HistoryStore {
     return { dir: this.dir, thumbs: this.thumbDir };
   }
 
+  /** 历史截图原图目录,用于在 UI 里展示与打开 */
+  directory(): string {
+    return this.ensureDirs().dir;
+  }
+
   /** 把一张临时截图收进历史,返回历史内的新路径 */
   add(srcPath: string, source: CaptureSource): string {
     const { dir, thumbs } = this.ensureDirs();

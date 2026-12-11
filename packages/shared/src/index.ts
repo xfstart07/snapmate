@@ -116,6 +116,10 @@ export interface SnapmateBridge {
   historyDelete(id: string): Promise<void>;
   /** 清空全部历史(移进废纸篓),返回清掉的条数 */
   historyClear(): Promise<number>;
+  /** 历史原图目录;home 下的路径显示成 ~/… */
+  historyDirectory(): Promise<string>;
+  /** 在 Finder 打开历史原图目录 */
+  openHistoryFolder(): Promise<void>;
   /** OCR 后台索引:一张图识别完成(有结果或没有都算),搜索页据此刷新 */
   onOcrIndexed(cb: (id: string) => void): () => void;
   /** 还在排队等 OCR 索引的历史条数 */

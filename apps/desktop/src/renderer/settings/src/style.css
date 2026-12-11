@@ -148,6 +148,21 @@ body {
   color: var(--dim);
 }
 
+/* 历史目录:路径可能很长,允许在目录分隔处换行 */
+.txt .pathLine {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.pathLine code {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 10px;
+  color: var(--dim);
+  word-break: break-all;
+}
+
 /* 开关:整块按钮可点,选中态只来自 store */
 .switch {
   flex: none;

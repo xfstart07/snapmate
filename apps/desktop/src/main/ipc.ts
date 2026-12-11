@@ -144,6 +144,14 @@ export function registerIpc(deps: IpcDeps): void {
     return typeof id === 'string' ? history.delete(id) : Promise.resolve();
   });
   ipcMain.handle('history:clear', (): Promise<number> => history.clear());
+  ipcMain.handle('history:directory', (): string => {
+    const dir = history.directory();
+    const home = app.getPath('home');
+    return dir.startsWith(`${home}/`) ? `~${dir.slice(home.length)}` : dir;
+  });
+  ipcMain.handle('history:open-folder', async (): Promise<void> => {
+    await shell.openPath(history.directory());
+  });
 
   ipcMain.handle('editor:open', (_e, path: string) => {
     if (typeof path === 'string' && path) showInEditor(path);

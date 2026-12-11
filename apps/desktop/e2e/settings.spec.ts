@@ -269,3 +269,33 @@ test('设置:历史页底部的保留期文案跟着设置变', async ({ app }) 
   await hook(app, 'setSettings', { historyDays: 0 });
   await expect.poll(() => historyStat(win)).toContain('永久保留');
 });
+
+test('设置:历史记录行显示截图目录,并能在 Finder 打开', async ({ app }) => {
+  await editorPage(app);
+  await hook(app, 'openSettings');
+  const win = await pageWithUrl(app, '/renderer/settings/');
+  await win.waitForSelector('#history-path');
+
+  await expect
+    .poll(() => win.textContent('#history-path'))
+    .toMatch(/snapmate-e2e[\\/]captures$/);
+
+  // 不真的弹出 Finder:替换主进程的 shell.openPath,只记录被打开的目录
+  await app.evaluate(({ shell }) => {
+    const g = globalThis as typeof globalThis & { __openedHistory?: string };
+    g.__openedHistory = '';
+    shell.openPath = async (path: string) => {
+      g.__openedHistory = path;
+      return '';
+    };
+  });
+  await win.click('#history-open');
+  await expect
+    .poll(() =>
+      app.evaluate(
+        () =>
+          (globalThis as typeof globalThis & { __openedHistory?: string }).__openedHistory,
+      ),
+    )
+    .toMatch(/snapmate-e2e[\\/]captures$/);
+});

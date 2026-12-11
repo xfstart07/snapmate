@@ -371,6 +371,30 @@ document.querySelector('#reset-hotkeys')!.addEventListener('click', () => {
   void update({ ...HOTKEY_DEFAULTS });
 });
 
+/* ---------- 历史目录 ---------- */
+
+const historyPath = document.querySelector<HTMLElement>('#history-path')!;
+const openHistoryButton = document.querySelector<HTMLButtonElement>('#history-open')!;
+
+function renderHistoryDirectory(dir: string): void {
+  historyPath.textContent = dir;
+  historyPath.title = dir;
+}
+
+openHistoryButton.addEventListener('click', () => {
+  void snap.openHistoryFolder().catch((err) => {
+    showError(`打开文件夹失败:${err instanceof Error ? err.message : String(err)}`);
+  });
+});
+
+void snap
+  .historyDirectory()
+  .then(renderHistoryDirectory)
+  .catch(() => {
+    historyPath.textContent = '暂时读不到';
+    openHistoryButton.disabled = true;
+  });
+
 /* ---------- 权限 ---------- */
 
 const PERMISSION_LABELS: Record<PermissionState, string> = {

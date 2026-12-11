@@ -42,6 +42,8 @@ const bridge: SnapmateBridge = {
   historyList: () => ipcRenderer.invoke('history:list'),
   historyDelete: (id: string) => ipcRenderer.invoke('history:delete', id),
   historyClear: () => ipcRenderer.invoke('history:clear'),
+  historyDirectory: (): Promise<string> => ipcRenderer.invoke('history:directory'),
+  openHistoryFolder: (): Promise<void> => ipcRenderer.invoke('history:open-folder'),
   onOcrIndexed: (cb: (id: string) => void): (() => void) => {
     const handler = (_: unknown, id: string): void => cb(id);
     ipcRenderer.on('ocr:indexed', handler);
