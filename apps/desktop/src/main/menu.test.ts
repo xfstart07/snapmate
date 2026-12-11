@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { MenuItemConstructorOptions } from 'electron';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state: { packaged: boolean } = { packaged: false };
 
@@ -23,9 +23,18 @@ function flatten(items: MenuItemConstructorOptions[]): MenuItemConstructorOption
 
 const rolesOf = (items: MenuItemConstructorOptions[]) => flatten(items).map((item) => item.role);
 
+// 应用菜单的 macOS 专属分支(设置、退出、窗口)由 process.platform 决定;
+// CI 跑在 Linux 上,这里显式按 macOS 断言,避免平台不同就失败。
+const originalPlatform = process.platform;
+
 describe('appMenuTemplate', () => {
+  beforeEach(() => {
+    Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
+  });
+
   afterEach(() => {
     state.packaged = false;
+    Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
   });
 
   // macOS 上文本框的这些快捷键由编辑菜单的角色驱动,少一条对应快捷键就失灵
@@ -44,6 +53,14 @@ describe('appMenuTemplate', () => {
     expect(settings?.accelerator).toBe('CmdOrCtrl+,');
     (settings as { click: () => void }).click();
     expect(openSettings).toHaveBeenCalledTimes(1);
+  });
+
+  // Windows/Linux 上没有 macOS 的应用菜单分支,设置入口也就不在这里
+  it('非 macOS 不挂应用菜单分支', () => {
+    Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
+    const roles = rolesOf(appMenuTemplate(h));
+    expect(roles).not.toContain('quit');
+    expect(roles).toContain('close');
   });
 
   it('文件菜单里能打开与保存工程', () => {
